@@ -2,8 +2,8 @@
 
 ## Estado do repositório
 - Godot V0.2: `project.godot`, `Main.tscn`, `scripts/game.gd` (raiz).
-- Prévia HTML V0.6: `preview/index.html` (abrir diretamente no navegador).
-- As alterações de arte da prévia V0.6 ainda não foram migradas para a Godot.
+- Prévia HTML V1 Remake — Travessia do Brejo: `preview/index.html` (baixar e abrir diretamente no navegador).
+- A prévia V1 Remake reconstrói a arte em pixel art cartoon nativa de 480×270, ampliada sem suavização, preservando o código de gameplay da prévia anterior. A arte ainda não foi migrada para a Godot. A V0.1 original não consta no histórico Git.
 - Fluxo: testes rápidos por HTML local; GitHub para versões de referência; GAME-SERVER somente para versões aprovadas.
 - Nenhum workflow de build ou publicação automática está configurado neste repositório.
 
