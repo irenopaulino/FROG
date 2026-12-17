@@ -6,7 +6,7 @@ Importe `project.godot` na Godot. F5 abre `Main.tscn`, a versão de teste com in
 - A/D ou setas: mover. Espaço/Z/W/seta para cima: pular e pular novamente no ar.
 - X/J/K: língua. Cinco insetos carregam veneno; tocar um predador/boss consome a carga.
 - S/baixo: mergulhar. M: música. F: tela cheia. Esc: pausa.
-- Mobile: cinco controles pixelados iguais ao HTML aprovado, sempre visíveis durante a jogabilidade. A seta para baixo fica discreta em terra e ganha destaque na água. Pausa, música e tela cheia ficam no centro inferior, sem cobrir a HUD. Preferir orientação paisagem.
+- Mobile: cinco controles pixelados iguais ao HTML aprovado, sempre visíveis durante a jogabilidade. Os cinco botões usam as opacidades do HTML original. Pausa, música e tela cheia ficam no espaço livre superior central, sem cobrir os três painéis nem ocupar o espaço dos controles. A renderização usa o viewport nativo 480×270 com ampliação sem suavização. Preferir orientação paisagem.
 - No mapa selecione qualquer fase para testar. Os checks registram a conclusão. Placar local por fase: tempo, insetos e inimigos derrotados, incluindo boss.
 
 ## Desenvolvimento

@@ -894,9 +894,9 @@ func axis() -> float:
 
 # Exact positions from the approved mobile controls.
 const PADS = [[32,"left"],[88,"right"],[144,"down"],[372,"lick"],[440,"jump"]]
-const GAME_PAUSE = Rect2(188,229,26,23)
-const GAME_MUSIC = Rect2(227,229,26,23)
-const GAME_FULL = Rect2(266,229,26,23)
+const GAME_PAUSE = Rect2(251,7,23,20)
+const GAME_MUSIC = Rect2(280,7,23,20)
+const GAME_FULL = Rect2(309,7,23,20)
 const MENU_MUSIC = Rect2(420,4,26,23)
 const MENU_FULL = Rect2(450,4,26,23)
 func control_at(p: Vector2) -> String:
@@ -1131,7 +1131,7 @@ func note_icon(at: Vector2):
 
 func top_buttons():
 	# The approved HUD owns the upper right. Utility actions go in the empty
-	# bottom center during play so none of the three HUD panels can be covered.
+	# empty upper-center gap during play; the five original pads remain alone.
 	var in_game:=mode in ["game","pause"]
 	if in_game and locked(): return
 	var music_rect:=GAME_MUSIC if in_game else MENU_MUSIC
@@ -1238,6 +1238,7 @@ func draw_landscape():
 		var name:="frog%d"%(pose_index+(4 if poisonous() else 0))
 		var p:=screen_pos(player)
 		center_stamp(art,data.art,name,p,stretch,face<0)
+		draw_local_venom(p,pose_index)
 	if stage==4:
 		for n in range(105):
 			var x:=fposmod(n*137-clock*83-camera.x*.16,500.)-10
@@ -1248,6 +1249,22 @@ func draw_landscape():
 			var x:=fposmod(i*137+clock*(9 if stage==3 else 4)-camera.x*.12,500.)
 			var y:=fposmod(i*69+sin(clock+i)*5,200.)
 			pixel(Vector2(x,y),Vector2(2,1) if stage==3 else Vector2.ONE,Color("#e9bfc7") if stage==3 else CREAM)
+
+# Original HTML's local charge indicator (visual only; uses existing state).
+func draw_local_venom(p: Vector2, pose_index: int):
+	if poisonous():
+		if transform_time>0:
+			var radius:=7+roundi((1-transform_time/.65)*15)
+			for j in range(7):
+				var angle:=j*TAU/7+clock*1.8
+				pixel(p+Vector2(roundf(cos(angle)*radius),-3+roundf(sin(angle)*radius)),Vector2(2,2),UI_POISON_BLUE if j%2 else UI_POISON_PINK)
+	elif venom>0:
+		var im:=region(data.art["frog%d"%(pose_index+4)])
+		var top:=p.y-im.size.y*.5-5
+		for j in range(5):
+			var at:=Vector2(p.x-12+j*5,top)
+			pixel(at,Vector2(4,4),ui_color("ink"))
+			if j<venom: pixel(at+Vector2(1,1),Vector2(2,2),UI_POISON_PINK)
 
 func aim_marker(p: Vector2,r: float):
 	for side in [-1,1]:
@@ -1327,10 +1344,9 @@ func draw_pads():
 	for pad in PADS:
 		var x: float=pad[0]
 		var action: String=pad[1]
-		var enabled:=action!="down" or swimming
-		var active:=enabled and touch_action(action)
-		panel(Rect2(x-23,212,46,40),ui_color("lit") if active else ui_color("leaf"),Color.TRANSPARENT,1.0 if active else .72 if enabled else .45)
-		var col:=ui_color("lit") if active else ui_color("cream") if enabled else Color(ui_color("cream"),.45)
+		var active:=touch_action(action)
+		panel(Rect2(x-23,212,46,40),ui_color("lit") if active else ui_color("leaf"),Color.TRANSPARENT,1.0 if active else .72)
+		var col:=ui_color("lit") if active else ui_color("cream")
 		var y:=228
 		match action:
 			"left": arrow(Vector2(x,y),-1,col)
