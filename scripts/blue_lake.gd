@@ -43,7 +43,8 @@ var ranking: Array = []
 var music_enabled := true
 var sound_enabled := true
 var music_player: AudioStreamPlayer
-var sfx_player: AudioStreamPlayer
+var sfx_players: Array[AudioStreamPlayer] = []
+var sfx_cursor := 0
 var sounds := {}
 var track := -2
 var terrain: Array[Rect2] = []
@@ -130,14 +131,33 @@ func _ready():
 	music_enabled = config.get_value("audio","music",true)
 	sound_enabled = config.get_value("audio","sound",true)
 	music_player = AudioStreamPlayer.new()
-	music_player.volume_db = -10.0
+	# Both music and effects must use the native stream mixer on Web.
+	# Separate buses and independent voices prevent a new sound replacing music
+	# or cutting an earlier effect when the stream property changes.
+	for bus_name in ["Music", "SFX"]:
+		if AudioServer.get_bus_index(bus_name)<0:
+			AudioServer.add_bus()
+			AudioServer.set_bus_name(AudioServer.bus_count-1,bus_name)
+	music_player.bus = "Music"
+	music_player.playback_type = AudioServer.PLAYBACK_TYPE_STREAM
+	music_player.volume_db = -15.0
 	add_child(music_player)
-	sfx_player = AudioStreamPlayer.new()
-	sfx_player.volume_db = -13.0
-	sfx_player.max_polyphony = 4
-	add_child(sfx_player)
+	for i in range(12):
+		var voice := AudioStreamPlayer.new()
+		voice.bus = "SFX"
+		voice.playback_type = AudioServer.PLAYBACK_TYPE_STREAM
+		voice.volume_db = -5.0
+		add_child(voice)
+		sfx_players.append(voice)
 	for spec in [["hop",220,380,.09],["jump",210,570,.16],["lick",780,160,.12],["eat",520,980,.15],["hurt",150,65,.25],["splash",260,75,.20],["win",440,880,.36],["poison",95,720,.33],["boss",410,105,.55],["death",85,40,.72]]:
 		sounds[spec[0]] = make_sound(spec[1],spec[2],spec[3])
+	# Original short, layered cues corresponding to the HTML game-juice design.
+	sounds["impact"] = make_cue([[75.,36.,0.,.26,.68],[190.,65.,0.,.16,.32],[950.,370.,.015,.12,.20]])
+	sounds["entrance"] = make_cue([[330.,550.,0.,.36,.36],[523.,740.,.23,.44,.32],[784.,880.,.41,.48,.24]])
+	sounds["encounter"] = make_cue([[65.,39.,0.,.75,.53],[110.,110.,.4,.60,.23],[147.,147.,.5,.60,.21],[165.,165.,.6,.60,.19],[70.,38.,1.12,.48,.35]])
+	sounds["boss_clear"] = make_cue([[80.,35.,0.,.30,.66],[262.,262.,.18,.48,.25],[330.,330.,.32,.48,.24],[392.,392.,.46,.48,.24],[523.,523.,.60,.55,.25],[659.,659.,.74,.55,.23],[784.,784.,.88,.65,.24],[523.,523.,1.15,.68,.22],[659.,659.,1.15,.68,.22],[784.,784.,1.15,.68,.22]])
+	sounds["stage_clear"] = make_cue([[392.,392.,0.,.35,.34],[523.,523.,.14,.40,.32],[659.,659.,.28,.45,.32],[784.,784.,.42,.55,.29],[1047.,1047.,.56,.80,.30],[523.,523.,.76,.76,.20],[784.,784.,.76,.76,.20]])
+	sounds["final_clear"] = make_cue([[262.,262.,0.,.60,.30],[392.,392.,.18,.65,.26],[523.,523.,.36,.70,.30],[659.,659.,.54,.75,.28],[784.,784.,.72,.80,.28],[1047.,1047.,.9,1.2,.30],[523.,523.,1.2,1.55,.23],[659.,659.,1.2,1.55,.23],[784.,784.,1.2,1.55,.23]])
 	qa = "--qa" in OS.get_cmdline_user_args()
 	load_stage(0)
 	mode = "menu"
@@ -151,9 +171,9 @@ func _exit_tree():
 	if is_instance_valid(music_player):
 		music_player.stop()
 		music_player.stream=null
-	if is_instance_valid(sfx_player):
-		sfx_player.stop()
-		sfx_player.stream=null
+	for voice in sfx_players:
+		voice.stop()
+		voice.stream=null
 	sounds.clear()
 
 func make_sound(start: float, end: float, duration: float) -> AudioStreamWAV:
@@ -172,10 +192,42 @@ func make_sound(start: float, end: float, duration: float) -> AudioStreamWAV:
 	stream.data = bytes
 	return stream
 
+func make_cue(notes: Array) -> AudioStreamWAV:
+	var stream:=AudioStreamWAV.new()
+	stream.format=AudioStreamWAV.FORMAT_16_BITS
+	stream.mix_rate=22050
+	var duration:=0.0
+	for n in notes: duration=maxf(duration,n[2]+n[3])
+	var count:=ceili(duration*22050)
+	var pcm:=PackedByteArray()
+	pcm.resize(count*2)
+	for i in range(count):
+		var sample:=0.0
+		var time:=float(i)/22050.0
+		for n in notes:
+			var age:float=time-n[2]
+			if age<0 or age>=n[3]: continue
+			var u:float=age/n[3]
+			var phase:float=TAU*(n[0]*age+(n[1]-n[0])*age*age/(2*n[3]))
+			var env:=minf(1,age/.012)*pow(1-u,1.6)
+			sample+=(sin(phase)*.78+sin(phase*2)*.16+sin(phase*3)*.06)*env*n[4]
+		pcm.encode_s16(i*2,roundi(clampf(sample,-.96,.96)*30000))
+	stream.data=pcm
+	return stream
+
 func sfx(name: String):
-	if sound_enabled and not qa and sounds.has(name):
-		sfx_player.stream = sounds[name]
-		sfx_player.play()
+	if not sound_enabled or qa or not sounds.has(name): return
+	var voice:AudioStreamPlayer=null
+	for candidate in sfx_players:
+		if not candidate.playing:
+			voice=candidate
+			break
+	if voice==null:
+		voice=sfx_players[sfx_cursor]
+		sfx_cursor=(sfx_cursor+1)%sfx_players.size()
+		voice.stop()
+	voice.stream=sounds[name]
+	voice.play()
 
 func update_music():
 	var selected := 0
@@ -224,7 +276,7 @@ func map_play():
 		map_queued = true
 		return
 	map_depart = .001
-	sfx("win")
+	sfx("entrance")
 
 func update_map(dt: float):
 	if map_depart > 0:
@@ -332,8 +384,15 @@ func start_fx(which: String, at: Vector2):
 		touch_points.clear()
 		jump_request = false
 		lick_request = false
-	if which in ["bossIntro","bossDeath"]: sfx("boss")
-	elif which in ["enemyDeath","bossHit","venom"]: sfx("poison")
+	match which:
+		"stage": sfx("entrance")
+		"bossIntro": sfx("encounter")
+		"bossDeath": sfx("boss_clear")
+		"victory": sfx("stage_clear")
+		"final": sfx("final_clear")
+		"enemyDeath","bossHit","venom":
+			sfx("poison")
+			if which!="venom": sfx("impact")
 
 func locked() -> bool:
 	return effect in ["stage","bossIntro","bossDeath","victory","defeat","final"]
@@ -362,9 +421,13 @@ func process_game(dt: float):
 				return
 	if effect in ["stage","bossIntro","victory","final","defeat"]: return
 	if effect == "bossDeath":
-		if effect_t < .85: return
-		dt *= .5
-	elif effect in ["bossHit","enemyDeath"] and effect_t < .10: return
+		# Freeze the actual simulation, then release into a short slow-motion
+		# recoil. Cinematic drawing uses effect_t, not the frozen clock.
+		if effect_t < .18: return
+		dt *= .24 if effect_t < .85 else 1.0
+	elif effect in ["bossHit","enemyDeath"]:
+		if effect_t < .10: return
+		if effect_t < .24: dt *= .28
 	elapsed += dt
 	clock += dt
 	shake = move_toward(shake,0,dt*32)
@@ -883,7 +946,6 @@ func finish_stage():
 		config.set_value("ranking",rank_key(),ranking)
 		save_progress()
 	start_fx("final" if stage==4 else "victory",player)
-	sfx("win")
 	update_music()
 
 func axis() -> float:
@@ -1167,19 +1229,28 @@ func _draw():
 			line_label("DEV  1-5 BOSS  F2 MAP  F3 RETRY  F4 ARENA  F5 VENOM",Vector2(7,267),8,CREAM)
 	top_buttons()
 
+func cinematic_tremor() -> Vector2:
+	var strength:=shake
+	var time:=clock
+	if effect in ["damage","enemyDeath","bossHit","bossDeath","victory","final"]:
+		time=effect_t
+		var peak:=24.0 if effect=="bossDeath" else 16.0 if effect in ["victory","final"] else 13.0
+		strength=maxf(strength*maxf(0,1-effect_t*4),peak*pow(maxf(0,1-effect_t/.52),2))
+	return Vector2(sin(time*95+1.1)*strength,cos(time*77)*strength*.55)*.5
+
 func screen_pos(p: Vector2) -> Vector2:
-	var tremor:=Vector2(sin(clock*95)*shake,cos(clock*77)*shake*.55)
-	return ((p-camera+tremor)*.5).round()
+	return ((p-camera)*.5+cinematic_tremor()).round()
 
 func draw_landscape():
 	stage_stamp("sky",Vector2.ZERO)
+	var tremor:=cinematic_tremor()
 	for i in range(3):
 		var n:="layer%d"%i
 		var r:=region(data.art[n])
 		var x:=fposmod(roundf(camera.x*.5*[.10,.24,.42][i]),r.size.x)
 		var y:=roundf(camera.y*.5*[.055,.13,.25][i])
-		stage_stamp(n,Vector2(-x,-y))
-		stage_stamp(n,Vector2(r.size.x-x,-y))
+		stage_stamp(n,Vector2(-x,-y)+tremor*.3)
+		stage_stamp(n,Vector2(r.size.x-x,-y)+tremor*.3)
 	if stage==4 and arena_active and not arena_won:
 		for side in [-1,1]:
 			var x: float=screen_pos(Vector2(arena_start+480,0)).x+side*63
@@ -1198,18 +1269,18 @@ func draw_landscape():
 		for k in range(0,int(r.size.x/2),40):
 			var q:=screen_pos(Vector2(r.position.x+k*2+12,r.position.y+4))
 			pixel(q+Vector2(roundf(sin(clock*1.4+k)*3),0),Vector2(10,1),Color("#81a6a0"))
-	if arena_active:
-		for border in [arena_start+8,arena_end-12]:
-			if arena_won and border>arena_start+20: continue
-			var x:=screen_pos(Vector2(border,0)).x
-			for y in range(128,201,18):
-				pixel(Vector2(x-5,y),Vector2(10,20),INK)
-				pixel(Vector2(x-3,y+1),Vector2(6,18),Color("#7e664f"))
-				pixel(Vector2(x-3,y+1),Vector2(2,15),Color("#c69b6b"))
+	# The arena limits remain collision boundaries; no generic wooden posts.
+	# Signal the locked exit with the biome's own glow and boss emblem.
+	if arena_active and not arena_won:
+		var p:=screen_pos(Vector2(arena_end-36,402))
+		var accent:=ui_color("rusLit")
+		for j in range(8):
+			var y:=p.y-9-j*8
+			var alpha:=.25+.23*sin(clock*4+j)
+			pixel(Vector2(p.x-1,y),Vector2(2,5),Color(accent,alpha))
+		ui_icon("danger",p-Vector2(0,50),1,accent)
 	if arena_won:
-		var p:=screen_pos(Vector2(arena_end-40,402))
-		center_stamp(art,data.art,"portal",p-Vector2(0,16))
-		arrow(p-Vector2(0,35),1,LIME)
+		draw_exit_marker(screen_pos(Vector2(arena_end-40,402)))
 	for b in flies:
 		if not b.alive or b.pos.x<camera.x-50 or b.pos.x>camera.x+1010: continue
 		var p:=screen_pos(b.pos)
@@ -1424,7 +1495,10 @@ func draw_map():
 	arrow(Vector2(291,251),1,GOLD if map_target<4 else Color("#788b83"))
 	line_label("%02d/05"%(map_target+1),Vector2(240,257),10,CREAM,1)
 	button(Rect2(398,240,75,23),"PLAY",true)
-	if map_depart>0: draw_gate(1-clampf(map_depart/.48,0,1))
+	if map_depart>0:
+		draw_gate(1-clampf(map_depart/.48,0,1))
+		if map_depart>.18:
+			draw_journey(Vector2(240,124),map_current,false,1.06)
 
 func draw_pause():
 	draw_rect(Rect2(Vector2.ZERO,SIZE),Color(0,0,0,.47))
@@ -1460,14 +1534,81 @@ func draw_results():
 	button(Rect2(160,182,160,20),"MENU")
 
 func draw_gate(p: float):
-	if p>=1: return
+	# Biome-coloured pixel iris, not a sheet of oversized foliage.
+	var closed:=1-clampf(p,0,1)
+	for j in range(17):
+		var y:=j*16
+		var w:=roundi(240*clampf(closed*1.18-fposmod(j*63.0,17.0)/100.0,0,1))
+		if w<=0: continue
+		pixel(Vector2(0,y),Vector2(w,17),ui_color("ink"))
+		pixel(Vector2(480-w,y),Vector2(w,17),ui_color("ink"))
+		if w<240:
+			pixel(Vector2(w-3,y),Vector2(3,17),ui_color("green"))
+			pixel(Vector2(480-w,y),Vector2(3,17),ui_color("green"))
+
+func stage_crest(at:Vector2, i:int, radius:float, lit:bool, checked:bool):
+	var edge:=ui_color("honey") if lit else ui_color("shadow")
+	draw_circle(at+Vector2(0,2),radius+2,ui_color("ink"))
+	draw_circle(at,radius,edge)
+	draw_circle(at,radius-2,ui_color("ink"))
+	center_stamp(map_atlas,map_regions,"icon%d"%i,at,Vector2.ONE*radius/13.0,false,Color.WHITE if lit else Color(.65,.65,.65))
+	if checked:
+		ui_disk(at+Vector2(radius*.65,radius*.65),5,ui_color("leaf"))
+		ui_icon("check",at+Vector2(radius*.65,radius*.65),1,ui_color("ink"),false)
+
+func draw_journey(at:Vector2, active:int, cleared:bool, scale:=1.0):
+	var spacing:=54.*scale
+	var r:=12.*scale
 	for i in range(4):
-		var side:=i%2
-		var u:=clampf((p-(.12 if i<2 else 0)-side*.035)/(.84 if i<2 else .81),0,1)
-		var shift:=roundf(400*u*u*(3-2*u))
-		var name:="gate%d"%i
-		var r:=region(data.gate[name])
-		atlas_stamp(gate_atlas,data.gate,name,Vector2(480-r.size.x+shift if side else -shift,-20+sin(u*PI)*(13 if side else -13)),Vector2.ONE,side==1)
+		var a:=at+Vector2((i-2)*spacing,0)
+		pixel(a+Vector2(r,-1),Vector2(spacing-2*r,2),ui_color("leaf") if i<active else ui_color("shadow"))
+	for i in range(5):
+		var p:=at+Vector2((i-2)*spacing,0)
+		stage_crest(p,i,r,i<=active,i<active or (cleared and i==active))
+		if i==active: ui_icon("arrow",p+Vector2(0,22*scale),1,ui_color("honey"),false)
+
+func draw_exit_marker(p:Vector2):
+	var accent:=ui_color("honey")
+	var lift:=sin(clock*5)*3
+	var at:=p-Vector2(0,23)
+	for j in range(18):
+		var a:=TAU*j/18+clock*.9
+		var q:=at+Vector2(cos(a)*(17+sin(clock*2)*2),sin(a)*22)
+		pixel(q,Vector2(2,2),Color(accent,.55+.35*sin(clock*4+j)))
+	center_stamp(art,data.art,"portal",at)
+	var x:=clampf(p.x-48,6,378)
+	panel(Rect2(x,p.y-78,96,20),accent,Color.TRANSPARENT,.92)
+	ui_text("EXIT OPEN",Vector2(x+48,p.y-65),1,accent,1)
+	ui_icon("arrow",p-Vector2(0,42+lift),2,accent)
+	
+func impact_burst(center:Vector2,t:float,count:int,power:float,life:float,colors:Array):
+	for j in range(count):
+		var angle:=fposmod(j*2.399963,TAU)
+		var age:=t-fposmod(j*13.0,17.0)*.007
+		if age<0 or age>life: continue
+		var speed:=power*(.35+fposmod(j*71.0,97.0)/150.)
+		var v:=Vector2.from_angle(angle)
+		var p:=center+v*speed*age+Vector2(0,32*age*age)
+		var alpha:=1-age/life
+		pixel(p,Vector2(2+j%3,1+j%2),Color(colors[j%colors.size()],alpha))
+		if j%5==0: pixel(p-v*7*alpha,Vector2(2,1),Color(colors[j%colors.size()],alpha*.65))
+
+func cinematic_frame(t:float,life:float,accent:Color):
+	var a:=clampf(1-t/life,0,1)
+	for j in range(5):
+		var inset:=j*6
+		var c:=Color(accent,.23*a*(1-j/5.0))
+		pixel(Vector2(inset,inset),Vector2(480-inset*2,3),c)
+		pixel(Vector2(inset,267-inset),Vector2(480-inset*2,3),c)
+		pixel(Vector2(inset,inset),Vector2(3,270-inset*2),c)
+		pixel(Vector2(477-inset,inset),Vector2(3,270-inset*2),c)
+
+func cinematic_banner(headline:String,sub:String,at:Vector2,accent:Color,alpha:float):
+	draw_rect(Rect2(0,at.y-26,480,52),Color(ui_color("ink"),.86*alpha))
+	pixel(Vector2(0,at.y-26),Vector2(480,1),Color(accent,alpha))
+	pixel(Vector2(0,at.y+25),Vector2(480,1),Color(accent,alpha))
+	line_label(headline,at+Vector2(0,0),26,Color(accent,alpha),1,true)
+	ui_text(sub,at+Vector2(0,15),1,Color(ui_color("cream"),alpha),1)
 
 func fx_ring(center: Vector2,r: float,col: Color,alpha: float):
 	var tint:=Color(col,alpha)
@@ -1488,32 +1629,53 @@ func draw_effect():
 	var fade:=clampf(1-t/d,0,1)
 	match effect:
 		"stage":
-			draw_gate(t/1.54)
-			var q:=clampf((t-1.02)/.35,0,1)*clampf((d-t)/.4,0,1)
+			draw_gate(t/.95)
+			var q:=clampf((t-.48)/.25,0,1)*clampf((d-t)/.32,0,1)
 			if q>0:
-				draw_rect(Rect2(0,0,480,56),Color(INK,.72*q))
-				line_label("%02d"%(stage+1),Vector2(18,23),16,Color(GOLD,q),0,true)
-				line_label(NAMES[stage],Vector2(22,44),20,Color(CREAM,q),0,true)
+				draw_rect(Rect2(0,0,480,56),Color(ui_color("ink"),.80*q))
+				ui_icon("leaf",Vector2(22,27),2,Color(ui_color("leaf"),q))
+				ui_text("%02d"%(stage+1),Vector2(40,24),2,Color(ui_color("honey"),q))
+				line_label(NAMES[stage],Vector2(42,46),19,Color(ui_color("cream"),q),0,true)
+				draw_journey(Vector2(381,25),stage,false,.52)
 		"bossIntro":
-			draw_rect(Rect2(0,0,480,17),INK)
-			draw_rect(Rect2(0,253,480,17),INK)
-			line_label(BOSS_NAMES[stage],Vector2(240,80),23,GOLD,1,true)
-			aim_marker(effect_pos,20)
-			var val:=clampf(t/.85,0,1)
-			pixel(Vector2(160,40),Vector2(160,8),INK)
-			pixel(Vector2(161,41),Vector2(158*val,6),RED)
+			var h:=roundi(17*minf(1,minf(t*5,(d-t)*4)))
+			pixel(Vector2.ZERO,Vector2(480,h),ui_color("ink"))
+			pixel(Vector2(0,270-h),Vector2(480,h),ui_color("ink"))
+			cinematic_frame(t,2.65,ui_color("rusLit"))
+			var q:=clampf(t/.5,0,1)
+			var boss_marker:=screen_pos(boss.pos)
+			aim_marker(Vector2(clampf(boss_marker.x,50,430),clampf(boss_marker.y-40,72,176)),18)
+			stage_crest(Vector2(144,37),stage,13,true,false)
+			var count:=int(data.bossPlan.hp)
+			for i in range(count):
+				var w:=floori(160./count)
+				ui_bar(Rect2(162+i*w,32,w-2,9),clampf(q*count-i,0,1),[ui_color("rusLit")])
+			ui_text(BOSS_NAMES[stage],Vector2(240,54),1,ui_color("cream"),1)
 		"bossDeath":
-			draw_rect(Rect2(Vector2.ZERO,SIZE),Color(0.05,.10,.12,.24*fade))
-			fx_ring(effect_pos,18+t*65,BLUE,fade)
-			fx_ring(effect_pos,12+t*50,PINK,fade)
-			confetti(60,t)
-			line_label("BOSS DOWN",Vector2(240,170),26,GOLD,1,true)
+			cinematic_frame(t,1.7,UI_POISON_PINK)
+			draw_rect(Rect2(Vector2.ZERO,SIZE),Color(.94,.84,.95,.28*maxf(0,1-t/.13)))
+			fx_ring(effect_pos,16+t*110,UI_POISON_BLUE,maxf(0,1-t/1.4))
+			fx_ring(effect_pos,8+t*145,UI_POISON_PINK,maxf(0,1-t/1.3))
+			impact_burst(effect_pos,t,104,180,1.65,[UI_POISON_BLUE,UI_POISON_PINK,ui_color("cream"),ui_color("leaf")])
+			if t>.58:
+				var q:=clampf((t-.58)/.28,0,1)
+				stage_crest(Vector2(240,82),stage,25*maxf(.45,q),true,true)
+				cinematic_banner("BOSS DEFEATED",BOSS_NAMES[stage],Vector2(240,144),ui_color("honey"),q)
+				if t>1.22:
+					ui_text("EXIT OPEN",Vector2(406,197),1,ui_color("honey"),1)
+					ui_icon("arrow",Vector2(436,178+sin(t*6)*4),3,ui_color("honey"))
 		"damage":
-			if flash>0: draw_rect(Rect2(Vector2.ZERO,SIZE),Color(.8,.13,.13,.12*fade))
+			cinematic_frame(t,.48,RED)
+			draw_rect(Rect2(Vector2.ZERO,SIZE),Color(.8,.13,.13,.16*maxf(0,1-t/.1)))
 			fx_ring(effect_pos,12+t*55,RED,fade)
+			impact_burst(effect_pos,t,24,95,.42,[RED,GOLD,CREAM])
 		"venom","enemyDeath","bossHit":
-			fx_ring(effect_pos,6+t*62,BLUE,fade)
-			fx_ring(effect_pos,8+t*80,PINK,fade)
+			fx_ring(effect_pos,6+t*68,UI_POISON_BLUE,fade)
+			fx_ring(effect_pos,8+t*110,UI_POISON_PINK,fade)
+			impact_burst(effect_pos,t,65 if effect=="bossHit" else 38,175 if effect=="bossHit" else 105,.76,[UI_POISON_BLUE,UI_POISON_PINK,CREAM])
+			if effect=="bossHit":
+				draw_rect(Rect2(Vector2.ZERO,SIZE),Color(1,1,1,.18*maxf(0,1-t/.10)))
+				ui_icon("bolt",effect_pos-Vector2(0,28+t*15),2,Color(UI_POISON_BLUE,fade))
 		"defeat":
 			draw_rect(Rect2(Vector2.ZERO,SIZE),Color(0,0,0,.44))
 			draw_circle(Vector2(240,115),34,INK)
@@ -1522,11 +1684,15 @@ func draw_effect():
 			draw_line(Vector2(235,113),Vector2(245,124),INK,3)
 			line_label("GAME OVER",Vector2(240,179),28,CREAM,1,true)
 		"victory":
-			confetti(56,t)
-			draw_circle(Vector2(240,100),32,INK)
-			draw_circle(Vector2(240,100),29,GOLD)
-			center_stamp(map_atlas,map_regions,"icon%d"%stage,Vector2(240,100),Vector2(2,2))
-			line_label("STAGE CLEAR",Vector2(240,165),26,GOLD,1,true)
+			draw_rect(Rect2(Vector2.ZERO,SIZE),Color(ui_color("ink"),.32))
+			cinematic_frame(t,1.3,ui_color("honey"))
+			draw_rect(Rect2(Vector2.ZERO,SIZE),Color(1,.9,.65,.22*maxf(0,1-t/.15)))
+			confetti(74,t)
+			impact_burst(Vector2(240,92),t,76,125,1.45,[ui_color("honey"),ui_color("lit"),ui_color("leaf"),CREAM])
+			var q:=clampf((t-.12)/.24,0,1)
+			stage_crest(Vector2(240,83),stage,28*maxf(.45,q),true,true)
+			cinematic_banner("STAGE CLEAR","%02d  /  %s"%[stage+1,NAMES[stage]],Vector2(240,143),ui_color("honey"),q)
+			if t>.64: draw_journey(Vector2(240,211),stage,true,.90)
 		"final":
 			draw_rect(Rect2(Vector2.ZERO,SIZE),Color(INK,.55))
 			confetti(150,t)
