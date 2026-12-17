@@ -1,36 +1,24 @@
-# FROG — Wild Escape
+# BLUE LAKE TALES — Godot 1.0 RC
+Projeto nativo em Godot 4.x, com o conteúdo aprovado do protótipo HTML. O projeto principal usa GDScript, CanvasItem, recursos de textura e áudio da Godot. Não precisa do navegador ou de um WebView.
 
-## Estado do repositório
-- Godot V0.2: `project.godot`, `Main.tscn`, `scripts/game.gd` (raiz).
-- Prévia HTML V1 Remake — Travessia do Brejo: `preview/index.html` (baixar e abrir diretamente no navegador).
-- A prévia V1 Remake reconstrói a arte em pixel art cartoon nativa de 480×270, ampliada sem suavização, preservando o código de gameplay da prévia anterior. A arte ainda não foi migrada para a Godot. A V0.1 original não consta no histórico Git.
-- Fluxo: testes rápidos por HTML local; GitHub para versões de referência; GAME-SERVER somente para versões aprovadas.
-- Nenhum workflow de build ou publicação automática está configurado neste repositório.
+## Jogar
+Importe `project.godot` na Godot. F5 abre `Main.tscn`, a versão de teste com interface limpa.
+- A/D ou setas: mover. Espaço/Z/W/seta para cima: pular e pular novamente no ar.
+- X/J/K: língua. Cinco insetos carregam veneno; tocar um predador/boss consome a carga.
+- S/baixo: mergulhar. M: música. F: tela cheia. Esc: pausa.
+- Mobile: controles na tela, em orientação paisagem.
+- No mapa selecione qualquer fase para testar. Os checks registram a conclusão. Placar local por fase: tempo, insetos e inimigos derrotados, incluindo boss.
 
-Protótipo 2D side-scrolling de plataforma e fuga, em Godot 4.4+ (GDScript, renderer Compatibility). Sem dependências externas.
+## Desenvolvimento
+Abra `Developer.tscn` e execute com F6 no editor. As teclas 1–5 abrem a arena do boss correspondente. F2: mapa. F3: reiniciar. F4: arena. F5 (dentro do jogo): carregar veneno. F6 (dentro do jogo): prévia do final. Arquivos e saves do desenvolvedor separados dos saves dos jogadores.
+A geometria e o posicionamento de inimigos/insetos estão em `assets/blue_lake/campaign.json`; os atlas de pixel art vieram do HTML aprovado. Mudanças de geometria exigem atualizar também os atlas de terreno.
 
-## Abrir
-1. Extraia o ZIP.
-2. No Project Manager da Godot, escolha Importar e selecione `project.godot`.
-3. Pressione F6 na cena Main ou F5 para iniciar o projeto.
+## Progressão
+Cinco percursos de três trechos, cinco arenas, 3 pontos de vida; velocidades dos predadores 100%, 106,5%, 113,5%, 122%, 134%. Os bosses precisam de 3, 4, 5, 6 e 7 cargas de veneno. A janela de reação diminui e a garça ataca em cadeias. O último chefe exige alta precisão e é deliberadamente difícil.
 
-## Controles
-| Ação | PC | Mobile (paisagem) |
-|---|---|---|
-| Locomoção em pequenos saltos | A/D ou setas | Esquerda/direita |
-| Pulo grande / segundo pulo | Espaço, Z, W ou seta para cima | PULO (toque novamente no ar) |
-| Língua | X, J ou K | LÍNGUA |
-| Nadar | A/D; S/baixo para mergulhar (opcional) | Direção e PULO para sair da água |
-| Tela cheia | F ou ícone superior direito | Ícone superior direito |
-| Reiniciar após fim | R | Toque |
+## Validação
+`godot --headless --editor --import --quit`
+`godot --headless -- --qa`
+Teste automatizado: todos os cinco percursos com colisão e salto (invulnerabilidade apenas nessa verificação geométrica), captura de insetos, recarga e consumo do veneno em todas as arenas, conclusão dos chefes e retorno ao mapa. Executado na Godot 4.8. Não substitui playtest humano nem teste de desempenho em Android. A migração preserva os atlas e o layout de fases; comportamentos e efeitos foram reimplementados em GDScript, então não se afirma equivalência visual/quadro a quadro.
 
-A língua auxilia a mira em moscas próximas à frente do sapo. A fuga é a única defesa: os predadores não podem ser eliminados. Chegue ao refúgio no fim da fase; as 28 moscas são pontuação, não barreira de progresso. Há três pontos de vida e dois checkpoints para quedas. Gaviões e águias avisam antes do mergulho; raposas perseguem no chão.
-
-## Implementação
-- CharacterBody2D e colisores reais; plataforma, pequenos saltos, salto duplo e natação.
-- Coyote time e jump buffer; velocidade horizontal instantânea, squash/stretch reforçado, partículas, câmera com antecipação e suavização, hit stop na captura de moscas e no dano.
-- Arte vetorial procedural, parallax, água animada, HUD, controles touch multitoque, áudio sintetizado.
-- Uma fase com 6.140 px de percurso, 28 moscas, nove predadores e dois lagos.
-
-## Limitações desta entrega
-O ambiente de geração não dispõe do executável Godot nem de acesso à rede para baixá-lo. A execução do projeto, os exports Android/PC/web e testes em aparelhos reais não foram realizados. O HTML fornecido separadamente é uma prévia independente em Canvas/JavaScript, não um export Godot. Para publicar no Android ou PC, instale os templates de exportação correspondentes na Godot e configure o preset da plataforma. No Android, configure SDK/JDK e assinatura quando necessário.
+O preset Web usa exportação de thread única. Instale os templates da versão da Godot utilizada antes de exportar executáveis ou Web.

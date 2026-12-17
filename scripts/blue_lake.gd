@@ -1,0 +1,1534 @@
+extends Node2D
+## Native Godot implementation using the approved 480x270 raster artwork.
+@export var developer := false
+const ROOT = "res://assets/blue_lake/"
+const SIZE = Vector2(480, 270)
+const INK = Color("#24363b")
+const DEEP = Color("#28273b")
+const CREAM = Color("#f3e3ad")
+const GOLD = Color("#e5ce78")
+const GREEN = Color("#55784e")
+const LIME = Color("#b9d674")
+const PINK = Color("#e58db4")
+const BLUE = Color("#7ad7db")
+const RED = Color("#dc7565")
+const ACCENTS = [Color("#d8df8e"),Color("#a8d5cf"),Color("#d9df8e"),Color("#f0b7c3"),Color("#b7d2da")]
+const NAMES = ["GOLDEN WOODS","MARSH","FIREFLY VALLEY","SPRING GARDEN","RAIN BRIDGE"]
+const BOSS_NAMES = ["GIANT EAGLE","GIANT RAT","GIANT VIPER","GIANT BEETLE","GIANT HERON"]
+const SPEEDS = [1.0,1.065,1.135,1.22,1.34]
+const RESPAWN = [1.65,1.8,1.95,2.12,2.30]
+const INVINCIBLE = [1.65,1.5,1.4,1.25,1.1]
+const FX_LENGTH = {"stage":2.42,"bossIntro":2.65,"bossDeath":3.35,"victory":3.05,"defeat":2.7,"final":8.8,"damage":0.48,"enemyDeath":0.88,"bossHit":0.75,"venom":1.1}
+const ARENA_SLOTS = [Vector2(110,340),Vector2(225,240),Vector2(350,340),Vector2(465,186),Vector2(590,340),Vector2(745,235),Vector2(845,340),Vector2(292,325),Vector2(680,325)]
+const SAVE = "user://blue_lake_v1.cfg"
+var campaign: Array
+var data: Dictionary
+var stage := 0
+var map_atlas: Texture2D
+var map_regions: Dictionary
+var art: Texture2D
+var ground_atlas: Texture2D
+var gate_atlas: Texture2D
+var font: Font = preload("res://assets/blue_lake/text.ttf")
+var title_font: Font = preload("res://assets/blue_lake/title.ttf")
+var config := ConfigFile.new()
+var completed: Array = []
+var ranking: Array = []
+var music_enabled := true
+var sound_enabled := true
+var music_player: AudioStreamPlayer
+var sfx_player: AudioStreamPlayer
+var sounds := {}
+var track := -2
+var terrain: Array[Rect2] = []
+var pools: Array[Rect2] = []
+var flies: Array = []
+var enemies: Array = []
+var particles: Array = []
+var player := Vector2(105,398)
+var velocity := Vector2.ZERO
+var camera := Vector2.ZERO
+var checkpoint := Vector2(105,398)
+var face := 1
+var grounded := false
+var swimming := false
+var jumps := 0
+var coyote := 0.0
+var jump_buffer := 0.0
+var jump_request := false
+var lick_request := false
+var cooldown := 0.0
+var tongue := 0.0
+var tongue_angle := 0.0
+var tongue_tip := Vector2.ZERO
+var tongue_hit := false
+var invuln := 0.0
+var knock := 0.0
+var land := 0.0
+var pose := 0.0
+var stretch := Vector2.ONE
+var hp := 3
+var score := 0
+var arena_score := 0
+var kills := 0
+var venom := 0
+var transform_time := 0.0
+var clock := 0.0
+var elapsed := 0.0
+var shake := 0.0
+var freeze := 0.0
+var flash := 0.0
+var mode := "menu"
+var effect := ""
+var effect_t := 0.0
+var effect_pos := Vector2.ZERO
+var rng := RandomNumberGenerator.new()
+var touch_points := {}
+var mobile := false
+var arena_start := 0.0
+var arena_end := 0.0
+var arena_active := false
+var arena_won := false
+var boss_only := false
+var boss: Dictionary = {}
+var map_nodes: Array[Vector2] = []
+var map_paths: Array = []
+var map_current := 0
+var map_target := 0
+var map_pos := Vector2.ZERO
+var map_dir := 1
+var map_leg := PackedVector2Array()
+var map_distance := 0.0
+var map_next := 0
+var map_depart := 0.0
+var map_queued := false
+var menu_clock := 0.0
+var qa := false
+var qa_axis := 0.0
+var qa_traversal := false
+var rank_position := 0
+
+func _ready():
+	rng.seed = 2718
+	var parsed = JSON.parse_string(FileAccess.get_file_as_string(ROOT+"campaign.json"))
+	campaign = parsed
+	map_regions = campaign[0].map
+	map_atlas = load(ROOT+"map.png")
+	for node in campaign[0].mapNodes:
+		map_nodes.append(Vector2(node.x,node.y))
+	for route in campaign[0].mapTrails:
+		var path := PackedVector2Array()
+		for p in route: path.append(Vector2(p[0],p[1]))
+		map_paths.append(path)
+	config.load("user://blue_lake_dev.cfg" if developer else SAVE)
+	completed = config.get_value("progress","completed",[])
+	music_enabled = config.get_value("audio","music",true)
+	sound_enabled = config.get_value("audio","sound",true)
+	mobile = DisplayServer.is_touchscreen_available()
+	music_player = AudioStreamPlayer.new()
+	music_player.volume_db = -10.0
+	add_child(music_player)
+	sfx_player = AudioStreamPlayer.new()
+	sfx_player.volume_db = -13.0
+	sfx_player.max_polyphony = 4
+	add_child(sfx_player)
+	for spec in [["hop",220,380,.09],["jump",210,570,.16],["lick",780,160,.12],["eat",520,980,.15],["hurt",150,65,.25],["splash",260,75,.20],["win",440,880,.36],["poison",95,720,.33],["boss",410,105,.55],["death",85,40,.72]]:
+		sounds[spec[0]] = make_sound(spec[1],spec[2],spec[3])
+	qa = "--qa" in OS.get_cmdline_user_args()
+	load_stage(0)
+	mode = "menu"
+	effect = ""
+	if qa:
+		run_qa.call_deferred()
+	else:
+		update_music()
+
+func _exit_tree():
+	if is_instance_valid(music_player):
+		music_player.stop()
+		music_player.stream=null
+	if is_instance_valid(sfx_player):
+		sfx_player.stop()
+		sfx_player.stream=null
+	sounds.clear()
+
+func make_sound(start: float, end: float, duration: float) -> AudioStreamWAV:
+	var stream := AudioStreamWAV.new()
+	stream.format = AudioStreamWAV.FORMAT_16_BITS
+	stream.mix_rate = 22050
+	var count := int(duration*22050)
+	var bytes := PackedByteArray()
+	bytes.resize(count*2)
+	var phase := 0.0
+	for i in range(count):
+		var u := float(i)/count
+		phase += TAU*lerpf(start,end,u)/22050
+		var level := (sin(phase)*.8+sin(phase*2.01)*.14)*sin(PI*pow(u,.55))*pow(1-u,1.2)
+		bytes.encode_s16(i*2,int(level*11000))
+	stream.data = bytes
+	return stream
+
+func sfx(name: String):
+	if sound_enabled and not qa and sounds.has(name):
+		sfx_player.stream = sounds[name]
+		sfx_player.play()
+
+func update_music():
+	var selected := 0
+	if mode == "game": selected = 6 if arena_active and not arena_won else stage+1
+	elif mode == "win": selected = 7
+	elif mode == "lose" or mode == "pause": selected = -1
+	if effect == "victory" or effect == "final": selected = 7
+	if not music_enabled: selected = -1
+	if selected == track: return
+	track = selected
+	music_player.stop()
+	if track < 0 or qa: return
+	var stream: AudioStreamOggVorbis = load(ROOT+"music%d.ogg"%track)
+	stream.loop = track != 7
+	music_player.stream = stream
+	music_player.play()
+
+func save_progress():
+	if not qa: config.save("user://blue_lake_dev.cfg" if developer else SAVE)
+
+func newest_stage() -> int:
+	for i in range(5):
+		if not i in completed: return i
+	return 4
+
+func open_map(index: int = -1, destination: int = -1):
+	mode = "map"
+	effect = ""
+	map_current = stage if index < 0 else clampi(index,0,4)
+	map_target = map_current if destination < 0 else clampi(destination,0,4)
+	map_pos = map_nodes[map_current]
+	map_leg.clear()
+	map_depart = 0
+	map_queued = false
+	touch_points.clear()
+	update_music()
+
+func map_go(target: int):
+	if map_depart > 0: return
+	map_target = clampi(target,0,4)
+	map_queued = false
+
+func map_play():
+	if map_depart > 0: return
+	if not map_leg.is_empty() or map_current != map_target:
+		map_queued = true
+		return
+	map_depart = .001
+	sfx("win")
+
+func update_map(dt: float):
+	if map_depart > 0:
+		map_depart += dt
+		if map_depart > .48: load_stage(map_current)
+		return
+	if map_leg.is_empty() and map_target != map_current:
+		map_next = map_current + (1 if map_target > map_current else -1)
+		map_leg = map_paths[mini(map_current,map_next)].duplicate()
+		if map_next < map_current: map_leg.reverse()
+		map_distance = 0
+		sfx("hop")
+	if not map_leg.is_empty():
+		map_distance += 110*dt
+		var dist := map_distance
+		for i in range(1,map_leg.size()):
+			var a := map_leg[i-1]
+			var b := map_leg[i]
+			var l := a.distance_to(b)
+			if dist <= l:
+				map_pos = a.lerp(b,dist/maxf(l,.001))
+				if absf(b.x-a.x)>2: map_dir = 1 if b.x>a.x else -1
+				return
+			dist -= l
+		map_current = map_next
+		map_pos = map_nodes[map_current]
+		map_leg.clear()
+		sfx("hop")
+		if map_queued and map_current == map_target: map_play()
+
+func load_stage(index: int, only_boss := false):
+	stage = clampi(index,0,4)
+	effect = ""
+	data = campaign[stage]
+	art = load(ROOT+"art%d.png"%stage)
+	ground_atlas = load(ROOT+"ground%d.png"%stage)
+	gate_atlas = load(ROOT+"gate%d.png"%stage)
+	terrain.clear()
+	pools.clear()
+	flies.clear()
+	enemies.clear()
+	particles.clear()
+	for r in data.world.terrain: terrain.append(Rect2(r[0],r[1],r[2],r[3]))
+	for r in data.world.pools: pools.append(Rect2(r[0],r[1],r[2],r[3]))
+	for i in range(data.world.fly_positions.size()):
+		var p = data.world.fly_positions[i]
+		var position := Vector2(p[0],p[1])
+		flies.append({"base":position,"pos":position,"p":i*1.91,"alive":true,"arena":false,"respawn":0.0,"slot":-1})
+	for e in data.world.enemies:
+		enemies.append({"kind":e[0],"pos":Vector2(e[1],e[4]),"home":float(e[4]),"lo":float(e[2]),"hi":float(e[3]),"dir":-1,"phase":0,"t":0.0,"dead":false,"target":Vector2.ZERO})
+	arena_start = data.arenaStart
+	arena_end = data.arenaRight
+	player = Vector2(105,398)
+	velocity = Vector2.ZERO
+	camera = Vector2.ZERO
+	checkpoint = player
+	face = 1
+	grounded = false
+	swimming = false
+	jumps = 0
+	coyote = 0
+	jump_buffer = 0
+	jump_request = false
+	lick_request = false
+	cooldown = 0
+	tongue = 0
+	invuln = 0
+	knock = 0
+	land = 0
+	pose = 0
+	stretch = Vector2.ONE
+	hp = 3
+	score = 0
+	arena_score = 0
+	kills = 0
+	venom = 0
+	transform_time = 0
+	clock = 0
+	elapsed = 0
+	shake = 0
+	freeze = 0
+	flash = 0
+	arena_active = false
+	arena_won = false
+	boss.clear()
+	boss_only = only_boss
+	rank_position = 0
+	ranking = config.get_value("ranking",rank_key(),[])
+	mode = "game"
+	touch_points.clear()
+	if only_boss: init_boss(true)
+	else: start_fx("stage",player)
+	update_music()
+
+func rank_key() -> String:
+	return "%d_%s"%[stage,"boss" if boss_only else "campaign"]
+
+func start_fx(which: String, at: Vector2):
+	var priority = {"damage":1,"venom":1,"enemyDeath":2,"bossHit":2,"stage":4,"bossIntro":5,"victory":6,"bossDeath":7,"defeat":8,"final":9}
+	if effect != "" and priority.get(effect,0)>priority.get(which,0) and effect_t<float(FX_LENGTH[effect])*.85: return
+	effect = which
+	effect_t = 0
+	effect_pos = (at-camera)*.5
+	if which in ["stage","bossIntro","bossDeath","victory","defeat","final"]:
+		touch_points.clear()
+		jump_request = false
+		lick_request = false
+	if which in ["bossIntro","bossDeath"]: sfx("boss")
+	elif which in ["enemyDeath","bossHit","venom"]: sfx("poison")
+
+func locked() -> bool:
+	return effect in ["stage","bossIntro","bossDeath","victory","defeat","final"]
+
+func _physics_process(dt):
+	if qa: return
+	menu_clock += dt
+	if mode == "map":
+		update_map(dt)
+	elif mode == "game":
+		process_game(dt)
+	update_music()
+	queue_redraw()
+
+func process_game(dt: float):
+	if effect != "":
+		effect_t += dt
+		if effect_t >= FX_LENGTH[effect]:
+			var finished := effect
+			effect = ""
+			if finished == "victory" or finished == "final":
+				mode = "win"
+				return
+			if finished == "defeat":
+				mode = "lose"
+				return
+	if effect in ["stage","bossIntro","victory","final","defeat"]: return
+	if effect == "bossDeath":
+		if effect_t < .85: return
+		dt *= .5
+	elif effect in ["bossHit","enemyDeath"] and effect_t < .10: return
+	elapsed += dt
+	clock += dt
+	shake = move_toward(shake,0,dt*32)
+	flash = move_toward(flash,0,dt*3.5)
+	if freeze>0:
+		freeze -= dt
+		return
+	transform_time = maxf(0,transform_time-dt)
+	land = maxf(0,land-dt)
+	pose = maxf(0,pose-dt)
+	knock = maxf(0,knock-dt)
+	invuln = maxf(0,invuln-dt)
+	cooldown = maxf(0,cooldown-dt)
+	var a := axis() if not locked() else 0.0
+	if a != 0 and tongue<=0: face = int(sign(a))
+	if jump_request and not locked(): jump_buffer = .13
+	jump_request = false
+	jump_buffer = maxf(0,jump_buffer-dt)
+	if grounded:
+		coyote = .11
+		jumps = 0
+	else: coyote = maxf(0,coyote-dt)
+	var pond := water_at(player)
+	var swim := pond.size != Vector2.ZERO
+	if swim != swimming:
+		burst(player,16,BLUE,130)
+		sfx("splash")
+	swimming = swim
+	if swim:
+		jumps = 0
+		if knock<=0:
+			var dive := Input.is_physical_key_pressed(KEY_DOWN) or Input.is_physical_key_pressed(KEY_S) or touch_action("down")
+			velocity.y = move_toward(velocity.y,120 if dive else -35,dt*450)
+			if not dive and velocity.y>=-35 and velocity.y<=0 and player.y+velocity.y*dt<=pond.position.y-2:
+				player.y = pond.position.y-2
+				velocity.y = 0
+			velocity.x = a*255
+	else:
+		velocity.y = minf(1050,velocity.y+1900*dt)
+		if knock<=0: velocity.x = a*350
+	if knock<=0 and jump_buffer>0 and (grounded or coyote>0 or jumps<2 or swim):
+		var second := not grounded and coyote<=0 and not swim and jumps>=1
+		velocity.y = -635 if second else -680
+		land = 0
+		pose = .085
+		jumps = 2 if second else 1
+		coyote = 0
+		jump_buffer = 0
+		stretch = Vector2(.67,1.48)
+		burst(player+Vector2(0,14),9,LIME,135)
+		sfx("jump")
+	elif not swim and knock<=0 and grounded and a!=0 and land<=0:
+		velocity.y = -218
+		coyote = .26
+		pose = .055
+		stretch = Vector2(.78,1.31)
+		sfx("hop")
+	if not grounded and coyote<=0 and jumps==0 and not swim: jumps=1
+	move_frog(dt)
+	update_food(dt)
+	update_tongue(dt)
+	if not arena_active: update_enemies(dt)
+	update_particles(dt)
+	update_checkpoint()
+	if player.y>740 and hp>0:
+		invuln = 0
+		harm(player.x-1)
+		player = checkpoint
+		velocity = Vector2.ZERO
+		knock = 0
+		swimming = false
+		grounded = true
+	if hp<=0: return
+	update_boss(dt)
+	var target := Vector2(arena_start if arena_active else clampf(player.x-460+face*60,0,arena_start),0 if arena_active else clampf(player.y-315,-140,120))
+	camera = camera.lerp(target,1-exp(-dt*8.5))
+
+func water_at(p: Vector2) -> Rect2:
+	for r in pools:
+		if p.x>=r.position.x and p.x<r.end.x and p.y+5>=r.position.y-(3 if swimming else 0) and p.y+5<=r.end.y:
+			return r
+	return Rect2()
+
+func move_frog(dt: float):
+	var old := player
+	var was := grounded
+	var vy := velocity.y
+	player.x += velocity.x*dt
+	for r in terrain:
+		if stage==4 and r.size.y<40: continue
+		if player.x+14>r.position.x and player.x-14<r.end.x and player.y+16>r.position.y+.1 and player.y-16<r.end.y:
+			if old.x+14<=r.position.x: player.x=r.position.x-14
+			elif old.x-14>=r.end.x: player.x=r.end.x+14
+			else: continue
+			velocity.x=0
+	player.y += velocity.y*dt
+	grounded=false
+	for r in terrain:
+		if player.x+13<=r.position.x or player.x-13>=r.end.x: continue
+		if velocity.y>=0 and old.y+17<=r.position.y+1 and player.y+17>=r.position.y:
+			player.y=r.position.y-17
+			velocity.y=0
+			grounded=true
+		elif not (stage==4 and r.size.y<40) and velocity.y<0 and old.y-17>=r.end.y-1 and player.y-17<=r.end.y:
+			player.y=r.end.y+17
+			velocity.y=0
+	if grounded and not was and vy>90:
+		land=.047
+		pose=.047
+		stretch=Vector2(1.46,.60)
+		burst(player+Vector2(0,16),8,CREAM,minf(vy*.32,170))
+		shake=maxf(shake,clampf(vy/190,.8,3.1))
+	player.x = clampf(player.x,20,arena_end-20)
+	var air := 0.0 if grounded else clampf(absf(velocity.y)/750,0,.36)
+	var target := Vector2(1-air*.65,1+air)
+	if land>0 and grounded: target=Vector2(1.38,.67)
+	if pose<=0: stretch=stretch.lerp(target,1-exp(-dt*22))
+
+func update_checkpoint():
+	# Each repeated section receives safe checkpoints on actually reached surfaces.
+	if arena_active: return
+	if grounded and player.x>checkpoint.x+2150 and not swimming:
+		if stage==4 or player.y<465:
+			checkpoint=player
+
+func update_food(dt: float):
+	for b in flies:
+		if not b.alive:
+			if b.arena:
+				b.respawn-=dt
+				if b.respawn<=0:
+					var occupied := []
+					for v in flies:
+						if v.arena and v.alive: occupied.append(v.slot)
+					var free := []
+					for j in range(ARENA_SLOTS.size()):
+						if not j in occupied and j!=b.slot and absf(arena_start+ARENA_SLOTS[j].x-player.x)>120: free.append(j)
+					if free.is_empty():
+						for j in range(ARENA_SLOTS.size()):
+							if not j in occupied: free.append(j)
+					b.slot=free[rng.randi_range(0,free.size()-1)]
+					b.base=ARENA_SLOTS[b.slot]+Vector2(arena_start,0)
+					b.alive=true
+			if not b.alive: continue
+		b.pos=b.base+Vector2(sin(clock*2.4+b.p)*15,cos(clock*3.1+b.p)*10+(sin(clock*5.6+b.p)*5 if stage==3 else 0))
+
+func poisonous() -> bool:
+	return venom>=5
+
+func update_tongue(dt: float):
+	if lick_request and cooldown<=0 and not locked():
+		tongue=.18
+		cooldown=.23
+		tongue_hit=false
+		tongue_angle=-.12 if face>0 else PI+.12
+		var mx=player+Vector2(face*18,-2)
+		var best:=190.0
+		for b in flies:
+			var v: Vector2=b.pos-mx
+			var d:=v.length()
+			if b.alive and d<best and (b.pos.x-player.x)*face>-22 and absf(v.y)<140:
+				best=d
+				tongue_angle=v.angle()
+		sfx("lick")
+		stretch=Vector2(1.13,.91)
+	lick_request=false
+	if tongue<=0: return
+	tongue=maxf(0,tongue-dt)
+	var u:=1-tongue/.18
+	var length:=175*(minf(u/.30,1) if u<.30 else clampf((1-u)/.64,0,1))
+	var origin:=player+Vector2(face*18,-2)
+	tongue_tip=origin+Vector2.from_angle(tongue_angle)*length
+	if tongue_hit or u>=.75: return
+	for b in flies:
+		if b.alive and Geometry2D.get_closest_point_to_segment(b.pos,origin,tongue_tip).distance_to(b.pos)<17:
+			b.alive=false
+			if b.arena:
+				arena_score+=1
+				b.respawn=RESPAWN[stage]
+			else: score+=1
+			var before:=venom
+			venom=mini(5,venom+1)
+			if venom==5 and before<5:
+				transform_time=.65
+				start_fx("venom",player)
+			tongue_hit=true
+			burst(b.pos,14,GOLD,170)
+			shake=maxf(shake,2.8)
+			freeze=.025
+			sfx("eat")
+			break
+
+func harm(x: float):
+	if invuln>0 or hp<=0 or mode!="game": return
+	hp-=1
+	invuln=INVINCIBLE[stage]
+	knock=.105
+	grounded=false
+	coyote=0
+	land=0
+	velocity=Vector2(320 if player.x>=x else -320,-340)
+	shake=12
+	freeze=.07
+	flash=.5
+	burst(player,18,RED,210)
+	sfx("hurt")
+	start_fx("defeat" if hp<=0 else "damage",player)
+
+func predator_contact(e: Dictionary):
+	if e.dead or hp<=0: return
+	if poisonous():
+		venom=0
+		transform_time=0
+		e.dead=true
+		kills+=1
+		invuln=maxf(invuln,1.15)
+		shake=5.5
+		freeze=.05
+		burst(e.pos,28,PINK,170)
+		start_fx("enemyDeath",e.pos)
+	else: harm(e.pos.x)
+
+func update_enemies(dt: float):
+	var scale: float=SPEEDS[stage]
+	for e in enemies:
+		if e.dead or absf(player.x-e.pos.x)>1050: continue
+		var delta: Vector2=player-e.pos
+		var k: String=e.kind
+		e.t+=dt*scale
+		if k in ["hawk","eagle","owl","crow","wasp"]:
+			if e.phase==0:
+				e.pos.x+=e.dir*dt*scale*(137 if k=="wasp" else 100 if k=="hawk" else 85)
+				e.pos.y=e.home+sin(clock*1.7*scale+e.lo)*17
+				if e.pos.x<e.lo or e.pos.x>e.hi:
+					e.pos.x=clampf(e.pos.x,e.lo,e.hi)
+					e.dir*=-1
+				if absf(delta.x)<275 and not swimming and e.t>1.4:
+					e.phase=1
+					e.t=0
+					e.target=player+Vector2(velocity.x*.2,0)
+					e.dir=1 if e.target.x>=e.pos.x else -1
+			elif e.phase==1 and e.t>.62:
+				e.phase=2
+				e.t=0
+			elif e.phase==2:
+				e.pos=e.pos.move_toward(e.target,dt*scale*(485 if k=="wasp" else 560 if k=="hawk" else 435))
+				if e.pos.distance_to(player)<39 and not swimming: predator_contact(e)
+				if e.pos.distance_to(e.target)<10 or e.t>1.2:
+					e.phase=3
+					e.t=0
+			elif e.phase==3:
+				e.pos.y=move_toward(e.pos.y,e.home,dt*280*scale)
+				e.pos.x=move_toward(e.pos.x,clampf(e.pos.x,e.lo,e.hi),dt*280*scale)
+				if absf(e.pos.y-e.home)<8:
+					e.phase=0
+					e.t=0
+		elif k=="pike":
+			if e.phase==0 and absf(delta.x)<280:
+				e.phase=1
+				e.t=0
+			elif e.phase==1 and e.t>.55:
+				e.phase=2
+				e.t=0
+			elif e.phase==2:
+				var u:=clampf(e.t/.95,0,1)
+				e.pos.y=e.home-4*u*(1-u)*229
+				if u>=1:
+					e.phase=3
+					e.t=0
+			elif e.phase==3 and e.t>1.45:
+				e.phase=0
+				e.t=0
+			if absf(delta.x)<30 and absf(delta.y)<29: predator_contact(e)
+		elif k=="fox":
+			var chase:=absf(delta.x)<265 and absf(delta.y)<85 and not swimming
+			if chase: e.dir=1 if delta.x>=0 else -1
+			e.pos.x+=e.dir*dt*scale*(315 if chase else 76)
+			if absf(delta.x)<49 and absf(delta.y)<37: predator_contact(e)
+		else:
+			if e.phase==0:
+				e.pos.x+=e.dir*dt*scale*(90 if k=="rat" else 62)
+				if absf(delta.x)<205 and absf(delta.y)<55:
+					e.phase=1
+					e.t=0
+					e.dir=1 if delta.x>=0 else -1
+			elif e.phase==1 and e.t>.48:
+				e.phase=2
+				e.t=0
+			elif e.phase==2:
+				e.pos.x+=e.dir*dt*scale*(318 if k=="rat" else 385)
+				if e.t>.48:
+					e.phase=3
+					e.t=0
+			elif e.phase==3 and e.t>1.1:
+				e.phase=0
+				e.t=0
+			if absf(delta.x)<36 and absf(delta.y)<27: predator_contact(e)
+		if k not in ["hawk","eagle","owl","crow","wasp","pike"] and (e.pos.x<e.lo or e.pos.x>e.hi):
+			e.pos.x=clampf(e.pos.x,e.lo,e.hi)
+			e.dir=1 if e.pos.x==e.lo else -1
+		if not e.dead and poisonous() and e.pos.distance_to(player)<36: predator_contact(e)
+
+func burst(at: Vector2, amount: int, color: Color, speed: float):
+	for i in range(amount):
+		var direction:=rng.randf_range(-PI,0)
+		particles.append({"pos":at,"v":Vector2.from_angle(direction)*rng.randf_range(speed*.3,speed),"t":rng.randf_range(.18,.56),"col":color})
+	if particles.size()>350: particles=particles.slice(particles.size()-350)
+
+func update_particles(dt: float):
+	for i in range(particles.size()-1,-1,-1):
+		var p: Dictionary=particles[i]
+		p.t-=dt
+		p.v.y+=340*dt
+		p.pos+=p.v*dt
+		if p.t<=0: particles.remove_at(i)
+
+func init_boss(direct := false):
+	if arena_active: return
+	arena_active=true
+	arena_won=false
+	var kind: String=data.bossPlan.kind
+	boss={"kind":kind,"pos":Vector2(arena_start+720,200 if kind=="eagle" else 238 if kind=="heron" else 353),"dir":-1,"phase":"entry","t":0.0,"hits":0,"flash":0.0,"origin":Vector2.ZERO,"target":Vector2.ZERO,"shadow":402.0,"aim":.8,"duration":.6,"attack_no":0,"chain":0}
+	checkpoint=Vector2(arena_start+62,385)
+	if direct:
+		player=checkpoint
+		camera=Vector2(arena_start,0)
+		grounded=true
+		velocity=Vector2.ZERO
+	for i in [0,3,5,8]:
+		var p: Vector2=ARENA_SLOTS[i]+Vector2(arena_start,0)
+		flies.append({"base":p,"pos":p,"p":float(i)*1.91,"alive":true,"arena":true,"slot":i,"respawn":0.0})
+	start_fx("bossIntro",boss.pos)
+
+func boss_floor(x: float,y: float) -> float:
+	var top:=402.0
+	for r in terrain:
+		if r.position.x<arena_start or r.size.y>=40 or x<r.position.x+15 or x>r.end.x-15: continue
+		if r.position.y<top and y+17<=r.position.y+25 and y+17>=r.position.y-100: top=r.position.y
+	return top
+
+func boss_patrol():
+	boss.phase="patrol"
+	boss.t=0.0
+	boss.origin=boss.pos
+
+func boss_target():
+	var pattern: int=boss.attack_no%3
+	boss.attack_no+=1
+	var direction:=signf(velocity.x) if absf(velocity.x)>25 else float(face)
+	var off:=velocity.x*.12 if pattern==0 else direction*105 if pattern==1 else -direction*105
+	var x:=clampf(player.x+off,arena_start+94,arena_end-94)
+	boss.shadow=boss_floor(x,player.y)
+	var y: float=boss.shadow-50 if stage==0 else boss.shadow-44 if stage==3 else 353.0
+	boss.target=Vector2(x,y)
+	boss.dir=1 if x>=boss.pos.x else -1
+	boss.origin=boss.pos
+	boss.phase="aim"
+	boss.t=0.0
+	# Later stages have less warning time and more aggressive recovery.
+	boss.aim=maxf(.35,(.88 if stage==0 else .85 if stage==1 else .74 if stage==2 else .70)-boss.hits*.035)
+	sfx("boss")
+
+func damage_boss():
+	if not poisonous() or boss.phase in ["entry","recoil","dead"]: return
+	venom=0
+	transform_time=0
+	boss.hits+=1
+	boss.flash=.55
+	boss.t=0.0
+	invuln=maxf(invuln,1.15)
+	knock=.15
+	grounded=false
+	coyote=0
+	velocity=Vector2(-270 if player.x<boss.pos.x else 270,-250)
+	shake=9
+	freeze=.07
+	burst(boss.pos,42,PINK,225)
+	if boss.hits>=int(data.bossPlan.hp):
+		boss.phase="dead"
+		start_fx("bossDeath",boss.pos)
+		return
+	boss.phase="recoil"
+	boss.origin=boss.pos
+	boss.target=Vector2(clampf(boss.pos.x+(85 if player.x<boss.pos.x else -85),arena_start+90,arena_end-90),boss.pos.y)
+	start_fx("bossHit",boss.pos)
+
+func boss_touch() -> bool:
+	var dx: float=(player.x-boss.pos.x)*boss.dir
+	var dy: float=player.y-boss.pos.y
+	if stage==0: return pow((dx+9)/69,2)+pow((dy-6)/54,2)<=1 or pow((dx-37)/42,2)+pow((dy+17)/36,2)<=1
+	if stage==2: return (dx>-111 and dx<41 and absf(dy-34)<31) or (dx>-12 and dx<76 and absf(dy+(28 if boss.phase=="aim" else 4))<34)
+	if stage==4:
+		dy=-dy
+		return (dy>=-17 and dy<=126 and absf(dx+.36*dy)<21+maxf(0,dy)*.125) or pow((dx+55)/65,2)+pow((dy-149)/55,2)<1
+	return absf(dx)<(57 if stage==3 else 59) and absf(dy)<44
+
+func update_boss(dt: float):
+	if not arena_active:
+		if player.x>=arena_start+34: init_boss()
+		return
+	player.x=clampf(player.x,arena_start+22,arena_end-20)
+	boss.t+=dt
+	boss.flash=maxf(0,boss.flash-dt)
+	var base_y:=205.0 if stage==0 else 238.0 if stage==4 else 353.0
+	if boss.phase=="entry":
+		if boss.t>=1.15: boss_patrol()
+		return
+	if boss.phase=="dead":
+		if stage==4: boss.pos.y=move_toward(boss.pos.y,-180,dt*510)
+		elif stage==0: boss.pos.y=move_toward(boss.pos.y,352,dt*180)
+		if boss.t>=1.35: arena_won=true
+		if arena_won and player.x>=arena_end-44 and effect!="bossDeath": finish_stage()
+		return
+	if boss.phase=="recoil":
+		var u:=clampf(boss.t/.48,0,1)
+		boss.pos=Vector2(boss.origin.x,boss.origin.y).lerp(Vector2(boss.target.x,base_y),u)
+		if u>=1: boss_patrol()
+		return
+	if stage==4:
+		update_heron(dt)
+	else:
+		match boss.phase:
+			"patrol":
+				if stage in [1,2]: boss.dir=1 if player.x>=boss.pos.x else -1
+				if absf(boss.pos.x-player.x)>90 or stage in [0,3]:
+					boss.pos.x+=boss.dir*dt*(240 if stage==1 else 140 if stage==2 else 170)*SPEEDS[stage]
+				if boss.pos.x<arena_start+92 or boss.pos.x>arena_end-92:
+					boss.pos.x=clampf(boss.pos.x,arena_start+92,arena_end-92)
+					boss.dir*=-1
+				boss.pos.y=base_y+(sin(clock*5)*11 if stage==0 else 0)
+				if boss.t>=maxf(.35,1.02-boss.hits*.08-stage*.06): boss_target()
+			"aim":
+				if boss.t>=boss.aim:
+					boss.phase="dive"
+					boss.t=0.0
+					boss.origin=boss.pos
+					boss.duration=maxf(.43,.90-boss.hits*.055) if stage==3 else maxf(.20,boss.pos.distance_to(boss.target)/(float(data.bossPlan.speed)+45*boss.hits))
+			"dive":
+				var u:=clampf(boss.t/boss.duration,0,1)
+				boss.pos=boss.origin.lerp(boss.target,u*u*(3-2*u))
+				if stage==3: boss.pos.y-=4*u*(1-u)*155
+				if u>=1:
+					boss.phase="rest"
+					boss.t=0.0
+					shake=7 if stage==3 else 3
+					burst(Vector2(boss.pos.x,boss.shadow-5),12,CREAM,140)
+			"rest":
+				if boss.t>=maxf(.40,1.15-boss.hits*.08-stage*.045):
+					boss.phase="return"
+					boss.t=0.0
+					boss.origin=boss.pos
+					boss.target=Vector2(clampf(boss.pos.x+(170 if boss.pos.x<arena_start+480 else -170),arena_start+90,arena_end-90),base_y)
+					boss.dir=1 if boss.target.x>boss.pos.x else -1
+			"return":
+				var u:=clampf(boss.t/.55,0,1)
+				boss.pos=boss.origin.lerp(boss.target,u)
+				if u>=1: boss_patrol()
+	if boss_touch():
+		if poisonous(): damage_boss()
+		else: harm(boss.pos.x)
+
+func update_heron(dt: float):
+	# A fast final predator. The locked-on warning remains visible and the peck always has a recovery.
+	match boss.phase:
+		"patrol":
+			boss.pos.x=move_toward(boss.pos.x,clampf(player.x,arena_start+25,arena_end-25),dt*610)
+			boss.pos.y=238+7*sin(clock*5)
+			if boss.t>maxf(.23,.68-boss.hits*.060):
+				boss.phase="aim"
+				boss.t=0.0
+				boss.attack_no+=1
+				boss.target=Vector2(clampf(player.x+velocity.x*[.08,.27,.15][boss.attack_no%3],arena_start+25,arena_end-25),clampf(player.y+35,246,508))
+				boss.dir=1 if boss.target.x>arena_start+480 else -1
+				boss.origin=boss.pos
+				boss.aim=maxf(.25,(.45 if boss.chain else .64)-boss.hits*.026)
+				sfx("boss")
+		"aim":
+			var u:=clampf(boss.t/boss.aim,0,1)
+			boss.pos.x=lerpf(boss.origin.x,boss.target.x,minf(1,u*1.6))
+			boss.pos.y=lerpf(boss.origin.y,208,u)
+			if u>=1:
+				boss.phase="dive"
+				boss.t=0.0
+		"dive":
+			var u:=clampf(boss.t/maxf(.11,.163-.008*boss.hits),0,1)
+			boss.pos.y=lerpf(208,boss.target.y,u*u)
+			if u>=1:
+				boss.phase="rest"
+				boss.t=0.0
+				shake=5
+				burst(boss.target,12,CREAM,170)
+		"rest":
+			if boss.t>maxf(.16,.24-boss.hits*.012):
+				boss.phase="return"
+				boss.t=0.0
+				boss.origin=boss.pos
+		"return":
+			var u:=clampf(boss.t/.245,0,1)
+			boss.pos.y=lerpf(boss.origin.y,238,u)
+			if u>=1:
+				boss.chain=(1+int(boss.chain))%(3 if boss.hits>=4 else 2)
+				boss_patrol()
+				if boss.chain: boss.t=1
+
+func finish_stage():
+	if mode!="game" or not arena_won or effect in ["victory","final"]: return
+	if not boss_only and not stage in completed:
+		completed.append(stage)
+		config.set_value("progress","completed",completed)
+	var entry={"time":int(elapsed*100+.5),"flies":score+arena_score,"kills":kills+1}
+	if not developer and not boss_only:
+		ranking.append(entry)
+		ranking.sort_custom(func(a,b): return a.time<b.time or (a.time==b.time and (a.flies>b.flies or (a.flies==b.flies and a.kills>b.kills))))
+		rank_position=ranking.find(entry)+1
+		ranking=ranking.slice(0,3)
+		config.set_value("ranking",rank_key(),ranking)
+		save_progress()
+	start_fx("final" if stage==4 else "victory",player)
+	sfx("win")
+	update_music()
+
+func axis() -> float:
+	if qa_traversal: return qa_axis
+	var right:=Input.is_physical_key_pressed(KEY_RIGHT) or Input.is_physical_key_pressed(KEY_D) or touch_action("right")
+	var left:=Input.is_physical_key_pressed(KEY_LEFT) or Input.is_physical_key_pressed(KEY_A) or touch_action("left")
+	return float(int(right)-int(left))
+
+const PADS = [[30,"left"],[82,"right"],[134,"down"],[394,"lick"],[450,"jump"]]
+func control_at(p: Vector2) -> String:
+	if p.y<207 or p.y>267: return ""
+	for pad in PADS:
+		if absf(p.x-float(pad[0]))<=25: return pad[1]
+	return ""
+
+func touch_action(name: String) -> bool:
+	for p in touch_points.values():
+		if control_at(p)==name: return true
+	return false
+
+func fullscreen():
+	if DisplayServer.window_get_mode()==DisplayServer.WINDOW_MODE_FULLSCREEN:
+		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED)
+	else: DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN)
+
+func toggle_music():
+	music_enabled=not music_enabled
+	config.set_value("audio","music",music_enabled)
+	save_progress()
+	update_music()
+
+func pause_game():
+	if mode=="game" and effect not in ["victory","final","defeat","bossDeath"]:
+		mode="pause"
+		touch_points.clear()
+	elif mode=="pause": mode="game"
+	update_music()
+
+func _input(event):
+	if event is InputEventKey and event.pressed and not event.echo:
+		var k=event.physical_keycode
+		if k==KEY_F: fullscreen();return
+		if k==KEY_M: toggle_music();return
+		if developer:
+			if k>=KEY_1 and k<=KEY_5: load_stage(k-KEY_1,true);return
+			if k==KEY_F2: open_map();return
+			if k==KEY_F3: load_stage(stage);return
+			if k==KEY_F4 and mode=="game": player=Vector2(arena_start+42,385);init_boss(true);return
+			if k==KEY_F5 and arena_active: venom=5;return
+			if k==KEY_F6: load_stage(stage);start_fx("final",player);return
+		if mode=="menu":
+			if k in [KEY_ENTER,KEY_SPACE]: open_map(newest_stage());return
+		if mode=="map":
+			if k in [KEY_LEFT,KEY_UP,KEY_A,KEY_W]: map_go(map_target-1)
+			elif k in [KEY_RIGHT,KEY_DOWN,KEY_D,KEY_S]: map_go(map_target+1)
+			elif k in [KEY_ENTER,KEY_SPACE,KEY_Z]: map_play()
+			elif k==KEY_ESCAPE: mode="menu";update_music()
+			return
+		if k==KEY_ESCAPE:
+			pause_game()
+			return
+		if mode in ["win","lose"]:
+			if k in [KEY_ENTER,KEY_SPACE,KEY_R]: result_primary()
+			return
+		if mode!="game" or locked(): return
+		if k in [KEY_SPACE,KEY_Z,KEY_W,KEY_UP]: jump_request=true
+		elif k in [KEY_X,KEY_J,KEY_K]: lick_request=true
+	if event is InputEventScreenTouch:
+		mobile=true
+		if event.pressed: click(event.position,event.index)
+		else: touch_points.erase(event.index)
+	elif event is InputEventScreenDrag:
+		if touch_points.has(event.index): touch_points[event.index]=event.position
+	elif event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT:
+		if event.pressed: click(event.position,-1)
+		else: touch_points.erase(-1)
+	elif event is InputEventMouseMotion and touch_points.has(-1): touch_points[-1]=event.position
+
+func result_primary():
+	if mode=="win":
+		open_map(stage,mini(4,stage+1))
+	else: load_stage(stage,boss_only)
+
+func click(p: Vector2,index: int):
+	if Rect2(450,4,26,23).has_point(p):
+		fullscreen()
+		return
+	if Rect2(420,4,26,23).has_point(p):
+		toggle_music()
+		return
+	if mode=="menu":
+		if Rect2(160,128,160,20).has_point(p): open_map(newest_stage())
+		elif Rect2(160,155,160,20).has_point(p): open_map(0)
+		elif developer and Rect2(160,182,160,20).has_point(p): load_stage(0,true)
+		return
+	if mode=="map":
+		if map_depart>0: return
+		if p.y>=240:
+			if p.x>=398: map_play()
+			elif p.x<=55: mode="menu";update_music()
+			elif p.x>=162 and p.x<=215: map_go(map_target-1)
+			elif p.x>=265 and p.x<=318: map_go(map_target+1)
+			return
+		for i in range(5):
+			if p.distance_to(map_nodes[i]-Vector2(0,7))<19:
+				if i==map_current and map_target==i and map_leg.is_empty(): map_play()
+				else: map_go(i)
+				return
+	if mode=="pause":
+		if Rect2(160,155,160,20).has_point(p): pause_game()
+		elif Rect2(160,182,160,20).has_point(p): open_map(stage)
+		return
+	if mode in ["win","lose"]:
+		if Rect2(160,155,160,20).has_point(p): result_primary()
+		elif Rect2(160,182,160,20).has_point(p): mode="menu";update_music()
+		return
+	if mode!="game" or locked(): return
+	if Rect2(389,4,26,23).has_point(p): pause_game();return
+	touch_points[index]=p
+	var action:=control_at(p)
+	if action=="jump": jump_request=true
+	if action=="lick": lick_request=true
+
+# Drawing uses native Godot CanvasItem calls at 480x270 and nearest sampling.
+func region(raw: Variant) -> Rect2:
+	return Rect2(raw[0],raw[1],raw[2],raw[3])
+
+func atlas_stamp(tex: Texture2D, table: Dictionary, name: String, at: Vector2, scale := Vector2.ONE, flip := false, tint := Color.WHITE):
+	if not table.has(name): return
+	var r:=region(table[name])
+	if flip:
+		draw_set_transform(at.round()+Vector2(r.size.x*scale.x,0),0,Vector2(-scale.x,scale.y))
+		draw_texture_rect_region(tex,Rect2(Vector2.ZERO,r.size),r,tint)
+		draw_set_transform(Vector2.ZERO)
+	else:
+		draw_texture_rect_region(tex,Rect2(at.round(),r.size*scale),r,tint)
+
+func center_stamp(tex: Texture2D,table: Dictionary,name: String,at: Vector2,scale:=Vector2.ONE,flip:=false,tint:=Color.WHITE):
+	if table.has(name):
+		atlas_stamp(tex,table,name,at-region(table[name]).size*scale*.5,scale,flip,tint)
+
+func stage_stamp(name: String,at: Vector2,scale:=Vector2.ONE,flip:=false,tint:=Color.WHITE):
+	atlas_stamp(art,data.art,name,at,scale,flip,tint)
+
+func pixel(p: Vector2,size: Vector2,col: Color):
+	draw_rect(Rect2(p.round(),size.round()),col)
+
+func line_label(value: Variant, at: Vector2, size: int=10, color:=CREAM, align:=0, display:=false):
+	var face_font:=title_font if display else font
+	var wording:=str(value)
+	var width:=face_font.get_string_size(wording,HORIZONTAL_ALIGNMENT_LEFT,-1,size).x
+	var x:=at.x-width*.5 if align==1 else at.x-width if align==2 else at.x
+	if display: draw_string(face_font,Vector2(roundf(x+1),roundf(at.y+2)),wording,HORIZONTAL_ALIGNMENT_LEFT,-1,size,INK)
+	draw_string(face_font,Vector2(roundf(x),roundf(at.y)),wording,HORIZONTAL_ALIGNMENT_LEFT,-1,size,color)
+
+func panel(r: Rect2, edge:=LIME, color:=DEEP):
+	draw_rect(Rect2(r.position+Vector2(2,2),r.size),Color("#171e28"))
+	draw_rect(r,color)
+	pixel(r.position,Vector2(r.size.x,1),edge)
+	pixel(r.position+Vector2(0,r.size.y-1),Vector2(r.size.x,1),Color("#151e29"))
+
+func button(r: Rect2,text: String,primary:=false):
+	panel(r,LIME if primary else Color("#80956c"),GREEN if primary else INK)
+	line_label(text,r.get_center()+Vector2(0,4),10,CREAM,1)
+
+func arrow(at: Vector2,direction:=1,col:=CREAM):
+	for j in range(7):
+		pixel(at+Vector2((j-3)*direction,-3+j*.5),Vector2(2,7-j),col)
+	pixel(at-Vector2(6,1),Vector2(9,3),col)
+
+func note_icon(at: Vector2):
+	pixel(at+Vector2(2,-7),Vector2(2,11),CREAM if music_enabled else RED)
+	pixel(at+Vector2(3,-7),Vector2(6,2),CREAM if music_enabled else RED)
+	pixel(at+Vector2(-3,2),Vector2(6,4),CREAM if music_enabled else RED)
+	if not music_enabled: draw_line(at-Vector2(7,-7),at+Vector2(8,-8),RED,2)
+
+func top_buttons():
+	panel(Rect2(420,4,26,23),Color("#78906c"),INK)
+	note_icon(Vector2(432,15))
+	panel(Rect2(450,4,26,23),Color("#78906c"),INK)
+	for corner in [Vector2(-1,-1),Vector2(1,-1),Vector2(-1,1),Vector2(1,1)]:
+		var p: Vector2=Vector2(463,15)+corner*6
+		draw_line(p,p-Vector2(corner.x*4,0),CREAM,2)
+		draw_line(p,p-Vector2(0,corner.y*4),CREAM,2)
+	if mode=="game" or mode=="pause":
+		panel(Rect2(389,4,26,23),Color("#78906c"),INK)
+		pixel(Vector2(398,10),Vector2(3,11),CREAM)
+		pixel(Vector2(405,10),Vector2(3,11),CREAM)
+
+func _draw():
+	if campaign.is_empty() or art==null: return
+	if mode=="map":
+		draw_map()
+	else:
+		draw_landscape()
+		if mode=="menu": draw_menu()
+		elif mode=="pause": draw_pause()
+		elif mode in ["win","lose"]: draw_results()
+		else:
+			if not locked():
+				draw_hud()
+				if mobile: draw_pads()
+			draw_effect()
+		if developer:
+			line_label("DEV  1-5 BOSS  F2 MAP  F3 RETRY  F4 ARENA  F5 VENOM",Vector2(7,267),8,CREAM)
+	top_buttons()
+
+func screen_pos(p: Vector2) -> Vector2:
+	var tremor:=Vector2(sin(clock*95)*shake,cos(clock*77)*shake*.55)
+	return ((p-camera+tremor)*.5).round()
+
+func draw_landscape():
+	stage_stamp("sky",Vector2.ZERO)
+	for i in range(3):
+		var n:="layer%d"%i
+		var r:=region(data.art[n])
+		var x:=fposmod(roundf(camera.x*.5*[.10,.24,.42][i]),r.size.x)
+		var y:=roundf(camera.y*.5*[.055,.13,.25][i])
+		stage_stamp(n,Vector2(-x,-y))
+		stage_stamp(n,Vector2(r.size.x-x,-y))
+	if stage==4 and arena_active and not arena_won:
+		for side in [-1,1]:
+			var x: float=screen_pos(Vector2(arena_start+480,0)).x+side*63
+			for y in range(223):
+				var xx: float=x+side*(y*.23+maxf(0,y-132)*(-.39))
+				var w:=6+maxf(0,82-y)*.05
+				pixel(Vector2(xx-w,y),Vector2(2*w,1),Color("#496273"))
+				pixel(Vector2(xx-w+1,y),Vector2(3,1),Color("#819097"))
+	var first:=maxi(0,int(camera.x/960))
+	var last:=mini(data.ground.size()-1,first+1)
+	for i in range(first,last+1):
+		var n:="tile%d"%i
+		atlas_stamp(ground_atlas,data.ground,n,screen_pos(Vector2(i*960,0)))
+	for r in pools:
+		if r.end.x<camera.x-30 or r.position.x>camera.x+1000: continue
+		for k in range(0,int(r.size.x/2),40):
+			var q:=screen_pos(Vector2(r.position.x+k*2+12,r.position.y+4))
+			pixel(q+Vector2(roundf(sin(clock*1.4+k)*3),0),Vector2(10,1),Color("#81a6a0"))
+	if arena_active:
+		for border in [arena_start+8,arena_end-12]:
+			if arena_won and border>arena_start+20: continue
+			var x:=screen_pos(Vector2(border,0)).x
+			for y in range(128,201,18):
+				pixel(Vector2(x-5,y),Vector2(10,20),INK)
+				pixel(Vector2(x-3,y+1),Vector2(6,18),Color("#7e664f"))
+				pixel(Vector2(x-3,y+1),Vector2(2,15),Color("#c69b6b"))
+	if arena_won:
+		var p:=screen_pos(Vector2(arena_end-40,402))
+		center_stamp(art,data.art,"portal",p-Vector2(0,16))
+		arrow(p-Vector2(0,35),1,LIME)
+	for b in flies:
+		if not b.alive or b.pos.x<camera.x-50 or b.pos.x>camera.x+1010: continue
+		var p:=screen_pos(b.pos)
+		if stage==2:
+			draw_circle(p+Vector2(0,1),8,Color(1,.84,.28,.13))
+			draw_circle(p+Vector2(0,1),4,Color(1,.84,.28,.20))
+		center_stamp(art,data.art,"bug%d"%(int(clock*14+b.p)%2),p)
+	if not arena_active:
+		for e in enemies:
+			if e.dead or e.pos.x<camera.x-160 or e.pos.x>camera.x+1120: continue
+			var p:=screen_pos(e.pos)
+			if e.phase==1:
+				aim_marker(screen_pos(e.target if e.kind in ["hawk","eagle","owl","crow","wasp"] else e.pos+Vector2(e.dir*65,0)),7)
+				line_label("!",p-Vector2(0,19),13,GOLD,1,true)
+			center_stamp(art,data.art,"enemy_%s_%d"%[e.kind,int(clock*12)%6],p,Vector2.ONE,e.dir<0)
+	else: draw_boss()
+	for p in particles:
+		pixel(screen_pos(p.pos),Vector2(2 if p.t>.25 else 1,1),p.col)
+	if tongue>0:
+		var a:=screen_pos(player+Vector2(face*18,-2))
+		var b:=screen_pos(tongue_tip)
+		draw_line(a,b,Color("#983c6c"),3)
+		draw_line(a-Vector2(0,1),b-Vector2(0,1),PINK,1)
+	if invuln<=0 or poisonous() or int(clock*15)%2==0 or mode!="game":
+		var pose_index:=3 if swimming else 2 if land>0 else 0 if grounded else 1
+		var name:="frog%d"%(pose_index+(4 if poisonous() else 0))
+		var p:=screen_pos(player)
+		center_stamp(art,data.art,name,p,stretch,face<0)
+	if stage==4:
+		for n in range(105):
+			var x:=fposmod(n*137-clock*83-camera.x*.16,500.)-10
+			var y:=fposmod(n*73+clock*(135+n%2*60),290.)-10
+			draw_line(Vector2(x,y).round(),Vector2(x-2,y+6).round(),Color("#a9c6cd"),1)
+	elif stage==3 or stage==0 or stage==1:
+		for i in range(22):
+			var x:=fposmod(i*137+clock*(9 if stage==3 else 4)-camera.x*.12,500.)
+			var y:=fposmod(i*69+sin(clock+i)*5,200.)
+			pixel(Vector2(x,y),Vector2(2,1) if stage==3 else Vector2.ONE,Color("#e9bfc7") if stage==3 else CREAM)
+
+func aim_marker(p: Vector2,r: float):
+	for side in [-1,1]:
+		pixel(p+Vector2(side*r,-4),Vector2(2,9),GOLD)
+		pixel(p+Vector2(side*r-(5 if side>0 else 0),-4),Vector2(6,1),GOLD)
+	pixel(p-Vector2(2,0),Vector2(5,1),CREAM)
+
+func draw_boss():
+	if boss.is_empty(): return
+	var p:=screen_pos(boss.pos)
+	var state: String=boss.phase
+	if state=="aim" or state=="dive":
+		aim_marker(screen_pos(Vector2(boss.target.x,boss.target.y if stage==4 else boss.shadow-3)),15+10*clampf(boss.t/maxf(.2,boss.aim),0,1))
+	if stage==4:
+		if arena_won: return
+		# Extend the heron's S-neck beyond the viewport, keeping the beak anchored to its real hitbox.
+		for j in range(int(p.y)+10):
+			var z:=float(j)
+			var mid:=-54-roundf(29*sin(.019*z)+.115*z)
+			var r:=12+roundf(6*exp(-z/17)+2*pow(sin(z*.017),2))
+			var xx: float=p.x+mid*boss.dir
+			pixel(Vector2(xx-r,p.y-86-z),Vector2(2*r+1,1),INK)
+			pixel(Vector2(xx-r+2,p.y-86-z),Vector2(2*r-3,1),Color("#97a6ac"))
+			pixel(Vector2(xx-r+3,p.y-86-z),Vector2(2*r-9,1),Color("#e5e2cf") if boss.flash<=0 else PINK)
+	var pose_name: String=state if state in ["patrol","aim","dive","recoil","dead"] else "patrol"
+	var frame_index:=int(clock*12)%6 if pose_name=="patrol" else int(clock*8)%2
+	var name:="boss_%s_%d"%[pose_name,frame_index]
+	var r:=region(data.art[name])
+	var tint:=Color.WHITE if boss.flash<=0 else Color(1.15,.73,1.0)
+	atlas_stamp(art,data.art,name,p-Vector2(r.size.x*.5,170),Vector2.ONE,boss.dir<0,tint)
+
+func draw_hud():
+	panel(Rect2(7,7,102,27),Color("#78946d"),INK)
+	heart(Vector2(17,15),RED,1.0)
+	pixel(Vector2(26,11),Vector2(76,8),DEEP)
+	for i in range(int(74*hp/3)):
+		var tint:=RED.lerp(GOLD,float(i)/37) if i<37 else GOLD.lerp(LIME,float(i-37)/37)
+		pixel(Vector2(27+i,12),Vector2(1,6),tint)
+	center_stamp(art,data.art,"bug0",Vector2(17,27))
+	line_label("%02d/%d"%[score,data.world.fly_positions.size()],Vector2(29,31),9)
+	panel(Rect2(116,7,89,20),BLUE if poisonous() else Color("#829866"),INK)
+	for i in range(5):
+		pixel(Vector2(124+i*15,12),Vector2(12,9),PINK if i<venom else DEEP)
+		if i<venom: pixel(Vector2(124+i*15,12),Vector2(12,2),BLUE)
+	if arena_active:
+		var max_hp:=int(data.bossPlan.hp)
+		panel(Rect2(205,34,172,19),RED,INK)
+		var icon_width:=10
+		center_stamp(map_atlas,map_regions,"icon%d"%stage,Vector2(212+icon_width*.5,43),Vector2(.7,.7))
+		var seg:=int(142/max_hp)
+		for i in range(max_hp):
+			pixel(Vector2(227+i*seg,40),Vector2(seg-2,7),RED if i<max_hp-boss.hits else DEEP)
+	else:
+		panel(Rect2(296,7,86,20),Color("#829866"),INK)
+		pixel(Vector2(301,21),Vector2(76,3),DEEP)
+		pixel(Vector2(301,21),Vector2(76*clampf(player.x/arena_start,0,1),3),LIME)
+		for i in range(5):
+			draw_circle(Vector2(307+i*15,14),3,GOLD if i==stage else LIME if i in completed else DEEP)
+
+func heart(at: Vector2,color: Color,scale: float):
+	var shape:=PackedVector2Array([Vector2(-6,-3),Vector2(-3,-6),Vector2(0,-3),Vector2(3,-6),Vector2(6,-3),Vector2(6,0),Vector2(0,6),Vector2(-6,0)])
+	for i in range(shape.size()): shape[i]=at+shape[i]*scale
+	draw_colored_polygon(shape,color)
+
+func draw_pads():
+	for pad in PADS:
+		var x: float=pad[0]
+		var active:=touch_action(pad[1])
+		panel(Rect2(x-23,212,46,40),GOLD if active else Color("#829866"),Color(INK,.85))
+		match pad[1]:
+			"left": arrow(Vector2(x,233),-1)
+			"right": arrow(Vector2(x,233))
+			"down": draw_colored_polygon(PackedVector2Array([Vector2(x-6,229),Vector2(x+6,229),Vector2(x,238)]),CREAM)
+			"jump": draw_colored_polygon(PackedVector2Array([Vector2(x-7,236),Vector2(x+7,236),Vector2(x,226)]),CREAM)
+			"lick":
+				pixel(Vector2(x-10,233),Vector2(7,3),CREAM)
+				draw_line(Vector2(x-3,234),Vector2(x+9,228),PINK,3)
+				pixel(Vector2(x+8,226),Vector2(4,3),GOLD)
+
+func draw_menu():
+	draw_rect(Rect2(Vector2.ZERO,SIZE),Color(0.05,.10,.11,.45))
+	panel(Rect2(94,41,292,185),LIME,Color("#25353c"))
+	center_stamp(map_atlas,map_regions,"title",Vector2(240,83),Vector2(.58,.58))
+	pixel(Vector2(149,105),Vector2(182,1),Color("#52674b"))
+	button(Rect2(160,128,160,20),"PLAY",true)
+	button(Rect2(160,155,160,20),"SELECT STAGE")
+	if developer: button(Rect2(160,182,160,20),"BOSS TEST")
+	else: line_label("A/D   SPACE   X",Vector2(240,198),10,CREAM,1)
+
+func draw_map():
+	atlas_stamp(map_atlas,map_regions,"map",Vector2.ZERO)
+	for i in range(5):
+		var p:=map_nodes[i]-Vector2(0,7)
+		var selected:=i==map_target
+		var r:=13.0 if selected else 11.0
+		draw_circle(p+Vector2(0,2),r+2,INK)
+		draw_circle(p,r+1,GOLD if selected else Color("#99a17e"))
+		draw_circle(p,r-1,INK)
+		draw_circle(p,r-3,GREEN)
+		center_stamp(map_atlas,map_regions,"icon%d"%i,p)
+		if i in completed:
+			draw_line(p+Vector2(4,7),p+Vector2(7,10),LIME,2)
+			draw_line(p+Vector2(7,10),p+Vector2(13,3),LIME,2)
+		for j in range(7 if selected else 5):
+			var phase:=fposmod(menu_clock*(.34 if i==1 or i==4 else .2)+j*.173+i*.25,1)
+			var x:=p.x+sin(j*17.8)*16+sin(menu_clock*1.5+j)*3
+			var y:=p.y-r-4-phase*14
+			var color: Color=ACCENTS[i]
+			color.a=sin(phase*PI)*.8
+			if i!=4: pixel(Vector2(x,y),Vector2(1,3) if i==1 else Vector2(2,1),color)
+		if selected:
+			for j in range(4):
+				var angle:=PI/4+j*PI/2
+				pixel(p+Vector2.from_angle(angle)*(r+4)-Vector2.ONE,Vector2(2,2),GOLD)
+	var cloud:=map_nodes[4]-Vector2(0,38)
+	for offset in [Vector2(8,-6),Vector2(-6,0)]:
+		var center: Vector2=cloud+offset
+		draw_circle(center-Vector2(7,1),5,Color("#78929b"))
+		draw_circle(center,7,Color("#8da3a8"))
+		draw_circle(center+Vector2(8,1),5,Color("#78929b"))
+		pixel(center-Vector2(10,-3),Vector2(21,2),Color("#4f6c7a"))
+	for i in range(16):
+		var phase:=fposmod(menu_clock*.85+i*.137,1)
+		pixel(cloud+Vector2(sin(i*12.2)*20-phase*3,8+phase*22),Vector2(1,3),Color("#bed9df"))
+	for i in range(4):
+		pixel(Vector2(85+i*15+sin(menu_clock*.7+i)*4,48+i%2*8),Vector2(13,1),Color(.76,.82,.70,.42))
+	var hop: float=absf(sin(menu_clock*(12 if not map_leg.is_empty() else 2.8)))*(5 if not map_leg.is_empty() else 1.2)
+	var at:=map_pos+Vector2(0,5-hop)
+	if map_leg.is_empty(): at+=Vector2(map_dir*12,7)
+	center_stamp(art,data.art,"frog1" if hop>2 else "frog0",at,Vector2.ONE,map_dir<0)
+	panel(Rect2(7,7,146,23),Color("#80966c"),INK)
+	center_stamp(map_atlas,map_regions,"title",Vector2(80,18),Vector2(.30,.30))
+	button(Rect2(7,240,47,23),"")
+	arrow(Vector2(30,251),-1)
+	button(Rect2(162,240,53,23),"")
+	arrow(Vector2(188,251),-1,GOLD if map_target>0 else Color("#788b83"))
+	button(Rect2(265,240,53,23),"")
+	arrow(Vector2(291,251),1,GOLD if map_target<4 else Color("#788b83"))
+	line_label("%02d/05"%(map_target+1),Vector2(240,257),10,CREAM,1)
+	button(Rect2(398,240,75,23),"PLAY",true)
+	if map_depart>0: draw_gate(1-clampf(map_depart/.48,0,1))
+
+func draw_pause():
+	draw_rect(Rect2(Vector2.ZERO,SIZE),Color(0,0,0,.47))
+	panel(Rect2(113,52,254,166))
+	line_label("PAUSED",Vector2(240,87),25,GOLD,1,true)
+	line_label(NAMES[stage],Vector2(240,109),12,CREAM,1)
+	line_label("A/D   SPACE   X",Vector2(240,133),10,CREAM,1)
+	button(Rect2(160,155,160,20),"RESUME",true)
+	button(Rect2(160,182,160,20),"WORLD MAP")
+
+func stamp_time(centis: int) -> String:
+	return "%02d:%02d.%02d"%[centis/6000,(centis/100)%60,centis%100]
+
+func result_row(y: float,values: Array,col:=CREAM):
+	for i in range(4):
+		line_label(values[i],Vector2([144,201,253,321][i],y),10,col,1)
+
+func draw_results():
+	draw_rect(Rect2(Vector2.ZERO,SIZE),Color(0,0,0,.46))
+	panel(Rect2(109,23,262,196))
+	line_label("THE END" if mode=="win" and stage==4 else "STAGE CLEAR" if mode=="win" else "GAME OVER",Vector2(240,51),22,GOLD if mode=="win" else RED,1,true)
+	line_label(NAMES[stage],Vector2(240,66),10,CREAM,1)
+	result_row(80,["RANK","FLIES","KILLS","TIME"],LIME)
+	result_row(94,[rank_position if rank_position>0 else "-",score+arena_score,kills+int(arena_won),stamp_time(int(elapsed*100))],GOLD)
+	pixel(Vector2(123,99),Vector2(234,1),Color("#475057"))
+	line_label("LOCAL TOP 3",Vector2(240,110),10,LIME,1)
+	for i in range(3):
+		if i<ranking.size():
+			var v:Dictionary=ranking[i]
+			result_row(123+11*i,[i+1,v.flies,v.kills,stamp_time(v.time)],LIME if rank_position==i+1 else CREAM)
+		else: result_row(123+11*i,[i+1,"-","-","--:--.--"])
+	button(Rect2(160,155,160,20),"WORLD MAP" if mode=="win" and stage==4 else "NEXT STAGE" if mode=="win" else "RETRY",true)
+	button(Rect2(160,182,160,20),"MENU")
+
+func draw_gate(p: float):
+	if p>=1: return
+	for i in range(4):
+		var side:=i%2
+		var u:=clampf((p-(.12 if i<2 else 0)-side*.035)/(.84 if i<2 else .81),0,1)
+		var shift:=roundf(400*u*u*(3-2*u))
+		var name:="gate%d"%i
+		var r:=region(data.gate[name])
+		atlas_stamp(gate_atlas,data.gate,name,Vector2(480-r.size.x+shift if side else -shift,-20+sin(u*PI)*(13 if side else -13)),Vector2.ONE,side==1)
+
+func fx_ring(center: Vector2,r: float,col: Color,alpha: float):
+	var tint:=Color(col,alpha)
+	for j in range(36):
+		var a:=TAU*j/36
+		pixel(center+Vector2.from_angle(a)*r,Vector2(2,2),tint)
+
+func confetti(count: int,t: float):
+	for i in range(count):
+		var x:=fposmod(i*137+sin(t*1.8+i)*18,500)-10
+		var y:=fposmod(i*69+t*(30+i%9*5),275)
+		pixel(Vector2(x,y),Vector2(2,3),[GOLD,LIME,PINK,CREAM][i%4])
+
+func draw_effect():
+	if effect=="": return
+	var t:=effect_t
+	var d:float=FX_LENGTH[effect]
+	var fade:=clampf(1-t/d,0,1)
+	match effect:
+		"stage":
+			draw_gate(t/1.54)
+			var q:=clampf((t-1.02)/.35,0,1)*clampf((d-t)/.4,0,1)
+			if q>0:
+				draw_rect(Rect2(0,0,480,56),Color(INK,.72*q))
+				line_label("%02d"%(stage+1),Vector2(18,23),16,Color(GOLD,q),0,true)
+				line_label(NAMES[stage],Vector2(22,44),20,Color(CREAM,q),0,true)
+		"bossIntro":
+			draw_rect(Rect2(0,0,480,17),INK)
+			draw_rect(Rect2(0,253,480,17),INK)
+			line_label(BOSS_NAMES[stage],Vector2(240,80),23,GOLD,1,true)
+			aim_marker(effect_pos,20)
+			var val:=clampf(t/.85,0,1)
+			pixel(Vector2(160,40),Vector2(160,8),INK)
+			pixel(Vector2(161,41),Vector2(158*val,6),RED)
+		"bossDeath":
+			draw_rect(Rect2(Vector2.ZERO,SIZE),Color(0.05,.10,.12,.24*fade))
+			fx_ring(effect_pos,18+t*65,BLUE,fade)
+			fx_ring(effect_pos,12+t*50,PINK,fade)
+			confetti(60,t)
+			line_label("BOSS DOWN",Vector2(240,170),26,GOLD,1,true)
+		"damage":
+			if flash>0: draw_rect(Rect2(Vector2.ZERO,SIZE),Color(.8,.13,.13,.12*fade))
+			fx_ring(effect_pos,12+t*55,RED,fade)
+		"venom","enemyDeath","bossHit":
+			fx_ring(effect_pos,6+t*62,BLUE,fade)
+			fx_ring(effect_pos,8+t*80,PINK,fade)
+		"defeat":
+			draw_rect(Rect2(Vector2.ZERO,SIZE),Color(0,0,0,.44))
+			draw_circle(Vector2(240,115),34,INK)
+			heart(Vector2(240,115),RED,4.0)
+			draw_line(Vector2(240,94),Vector2(235,113),INK,3)
+			draw_line(Vector2(235,113),Vector2(245,124),INK,3)
+			line_label("GAME OVER",Vector2(240,179),28,CREAM,1,true)
+		"victory":
+			confetti(56,t)
+			draw_circle(Vector2(240,100),32,INK)
+			draw_circle(Vector2(240,100),29,GOLD)
+			center_stamp(map_atlas,map_regions,"icon%d"%stage,Vector2(240,100),Vector2(2,2))
+			line_label("STAGE CLEAR",Vector2(240,165),26,GOLD,1,true)
+		"final":
+			draw_rect(Rect2(Vector2.ZERO,SIZE),Color(INK,.55))
+			confetti(150,t)
+			for j in range(9):
+				var tt:=fposmod(t-j*.48,1.5)
+				fx_ring(Vector2(60+fposmod(j*113,360),30+fposmod(j*73,110)),tt*85,[GOLD,LIME,BLUE,PINK][j%4],1-tt/1.5)
+			if t>=2.1:
+				var center:=Vector2(240,100)
+				draw_circle(center,47,INK)
+				draw_circle(center,44,GOLD)
+				draw_circle(center,41,DEEP)
+				center_stamp(art,data.art,"frog0",center,Vector2(3,3))
+				for i in range(5):
+					if t>=3+i*.34:
+						var p:=Vector2(132+i*54,180)
+						draw_circle(p,18,GOLD)
+						draw_circle(p,16,INK)
+						center_stamp(map_atlas,map_regions,"icon%d"%i,p,Vector2(1.3,1.3))
+				if t>=5.65:
+					line_label("THE END",Vector2(240,232),26,GOLD,1,true)
+
+func run_qa():
+	print("BLUE LAKE TALES QA")
+	var previous_completed:=completed.duplicate()
+	for i in range(5):
+		load_stage(i)
+		effect=""
+		assert(terrain.size()>10 and flies.size()>90 and enemies.size()>10)
+		for j in range(240): process_game(1.0/120)
+		assert(player.y<740 and hp==3)
+		# Real movement/jump and tongue path in deterministic positions.
+		jump_request=true
+		process_game(1.0/120)
+		assert(velocity.y<0)
+		var bug:Dictionary=flies[0]
+		player=bug.pos-Vector2(60,0)
+		velocity=Vector2.ZERO
+		face=1
+		lick_request=true
+		for j in range(24): process_game(1.0/120)
+		assert(score>=1)
+		# Route availability: traverse the complete 3x geometry with actual collision and jump logic.
+		load_stage(i)
+		effect=""
+		qa_traversal=true
+		qa_axis=1.0
+		var max_x:=player.x
+		var stuck:=0
+		for j in range(24000):
+			# No combat damage during this separate geometry test.
+			invuln=5
+			if j%42==0 or (swimming and j%25==0): jump_request=true
+			process_game(1.0/120)
+			if arena_active: break
+			if player.x>max_x+4:
+				max_x=player.x
+				stuck=0
+			else: stuck+=1
+			if stuck>180 and grounded: jump_request=true
+		qa_traversal=false
+		qa_axis=0
+		queue_redraw()
+		await get_tree().process_frame
+		print("  route stage ",i+1,": ",int(max_x),"/",int(arena_start)," arena=",arena_active)
+		assert(arena_active)
+		load_stage(i,true)
+		effect=""
+		boss_patrol()
+		for hit in range(int(data.bossPlan.hp)):
+			effect=""
+			boss.phase="rest"
+			# Exercise the real tongue collision and respawn path for five arena captures per hit.
+			for j in range(5):
+				var available: Dictionary={}
+				for item in flies:
+					if item.arena and item.alive:
+						available=item
+						break
+				if available.is_empty():
+					for item in flies:
+						if item.arena: item.respawn=0.0
+					update_food(.01)
+					for item in flies:
+						if item.arena and item.alive:
+							available=item
+							break
+				assert(not available.is_empty())
+				var old_score:=arena_score
+				player=available.pos-Vector2(60,0)
+				face=1
+				cooldown=0
+				lick_request=true
+				for tick in range(24): update_tongue(1.0/120)
+				assert(arena_score==old_score+1)
+			assert(poisonous())
+			player=boss.pos+Vector2(0,0)
+			assert(boss_touch())
+			damage_boss()
+			assert(boss.hits==hit+1)
+			assert(venom==0)
+		assert(boss.phase=="dead")
+		effect=""
+		player=Vector2(arena_end-35,385)
+		boss.t=2
+		update_boss(.02)
+		assert(arena_won)
+		assert(effect=="victory" if i<4 else effect=="final")
+		effect_t=FX_LENGTH[effect]-.01
+		process_game(.02)
+		assert(mode=="win")
+		queue_redraw()
+		await get_tree().process_frame
+		open_map(i,mini(i+1,4))
+		for j in range(600): update_map(1.0/120)
+		assert(map_current==mini(i+1,4))
+		queue_redraw()
+		await get_tree().process_frame
+		print("PASS stage ",i+1," ",NAMES[i]," boss hits=",data.bossPlan.hp," map, physics, tongue, victory")
+	completed=previous_completed
+	print("QA COMPLETE")
+	get_tree().quit()
