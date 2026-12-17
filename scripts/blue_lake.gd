@@ -24,7 +24,7 @@ const UI_POISON_PINK = Color("#ef83b2")
 const SPEEDS = [1.0,1.065,1.135,1.22,1.34]
 const RESPAWN = [1.65,1.8,1.95,2.12,2.30]
 const INVINCIBLE = [1.65,1.5,1.4,1.25,1.1]
-const FX_LENGTH = {"stage":2.42,"bossIntro":2.65,"bossDeath":3.35,"victory":3.05,"defeat":2.7,"final":8.8,"damage":0.48,"enemyDeath":0.88,"bossHit":0.75,"venom":1.1}
+const FX_LENGTH = {"stage":2.42,"checkpoint":1.85,"bossIntro":3.1,"bossDeath":3.35,"victory":3.05,"defeat":2.7,"final":8.8,"damage":0.48,"enemyDeath":0.88,"bossHit":0.75,"venom":1.1}
 const ARENA_SLOTS = [Vector2(110,340),Vector2(225,240),Vector2(350,340),Vector2(465,186),Vector2(590,340),Vector2(745,235),Vector2(845,340),Vector2(292,325),Vector2(680,325)]
 const SAVE = "user://blue_lake_v1.cfg"
 var campaign: Array
@@ -261,8 +261,9 @@ func newest_stage() -> int:
 func open_map(index: int = -1, destination: int = -1):
 	mode = "map"
 	effect = ""
-	map_current = stage if index < 0 else clampi(index,0,4)
-	map_target = map_current if destination < 0 else clampi(destination,0,4)
+	var limit := 4 if developer else newest_stage()
+	map_current = clampi(stage if index < 0 else index,0,limit)
+	map_target = map_current if destination < 0 else clampi(destination,0,limit)
 	map_pos = map_nodes[map_current]
 	map_leg.clear()
 	map_depart = 0
@@ -272,7 +273,7 @@ func open_map(index: int = -1, destination: int = -1):
 
 func map_go(target: int):
 	if map_depart > 0: return
-	map_target = clampi(target,0,4)
+	map_target = clampi(target,0,4 if developer else newest_stage())
 	map_queued = false
 
 func map_play():
@@ -373,24 +374,33 @@ func load_stage(index: int, only_boss := false):
 	mode = "game"
 	touch_points.clear()
 	if only_boss: init_boss(true)
-	else: start_fx("stage",player)
+	else:
+		var saved: Dictionary = config.get_value("checkpoint",str(stage),{})
+		if not saved.is_empty() and not qa:
+			score = int(saved.get("score",0))
+			kills = int(saved.get("kills",0))
+			elapsed = float(saved.get("elapsed",0))
+			venom = int(saved.get("venom",0))
+			init_boss(false,true)
+		else: start_fx("stage",player)
 	update_music()
 
 func rank_key() -> String:
 	return "%d_%s"%[stage,"boss" if boss_only else "campaign"]
 
 func start_fx(which: String, at: Vector2):
-	var priority = {"damage":1,"venom":1,"enemyDeath":2,"bossHit":2,"stage":4,"bossIntro":5,"victory":6,"bossDeath":7,"defeat":8,"final":9}
+	var priority = {"damage":1,"venom":1,"enemyDeath":2,"bossHit":2,"stage":4,"checkpoint":5,"bossIntro":5,"victory":6,"bossDeath":7,"defeat":8,"final":9}
 	if effect != "" and priority.get(effect,0)>priority.get(which,0) and effect_t<float(FX_LENGTH[effect])*.85: return
 	effect = which
 	effect_t = 0
 	effect_pos = (at-camera)*.5
-	if which in ["stage","bossIntro","bossDeath","victory","defeat","final"]:
+	if which in ["stage","checkpoint","bossIntro","bossDeath","victory","defeat","final"]:
 		touch_points.clear()
 		jump_request = false
 		lick_request = false
 	match which:
 		"stage": sfx("entrance")
+		"checkpoint": sfx("stage_clear")
 		"bossIntro": sfx("encounter")
 		"bossDeath": sfx("boss_clear")
 		"victory": sfx("stage_clear")
@@ -400,7 +410,7 @@ func start_fx(which: String, at: Vector2):
 			if which!="venom": sfx("impact")
 
 func locked() -> bool:
-	return effect in ["stage","bossIntro","bossDeath","victory","defeat","final"]
+	return effect in ["stage","checkpoint","bossIntro","bossDeath","victory","defeat","final"]
 
 func _physics_process(dt):
 	if qa: return
@@ -418,18 +428,33 @@ func process_game(dt: float):
 		if effect_t >= FX_LENGTH[effect]:
 			var finished := effect
 			effect = ""
+			if finished == "checkpoint":
+				start_fx("bossIntro",boss.pos)
+				return
+			if finished == "bossIntro":
+				boss_patrol()
+			if finished == "bossDeath":
+				freeze = 0
+				knock = 0
+				velocity = Vector2.ZERO
 			if finished == "victory" or finished == "final":
 				mode = "win"
 				return
 			if finished == "defeat":
 				mode = "lose"
 				return
-	if effect in ["stage","bossIntro","victory","final","defeat"]: return
+	if effect in ["stage","checkpoint","victory","final","defeat"]: return
+	if effect == "bossIntro":
+		if effect_t-dt < 1.82 and effect_t >= 1.82: sfx("impact")
+		return
 	if effect == "bossDeath":
 		# Freeze the actual simulation, then release into a short slow-motion
 		# recoil. Cinematic drawing uses effect_t, not the frozen clock.
 		if effect_t < .18: return
 		dt *= .24 if effect_t < .85 else 1.0
+		update_boss(dt)
+		update_particles(dt)
+		return
 	elif effect in ["bossHit","enemyDeath"]:
 		if effect_t < .10: return
 		if effect_t < .24: dt *= .28
@@ -626,7 +651,7 @@ func update_tongue(dt: float):
 			break
 
 func harm(x: float):
-	if invuln>0 or hp<=0 or mode!="game": return
+	if invuln>0 or hp<=0 or mode!="game" or effect=="bossDeath" or arena_won: return
 	hp-=1
 	invuln=INVINCIBLE[stage]
 	knock=.105
@@ -749,22 +774,31 @@ func update_particles(dt: float):
 		p.pos+=p.v*dt
 		if p.t<=0: particles.remove_at(i)
 
-func init_boss(direct := false):
+func init_boss(direct := false, retry := false):
 	if arena_active: return
 	arena_active=true
 	arena_won=false
 	var kind: String=data.bossPlan.kind
 	boss={"kind":kind,"pos":Vector2(arena_start+720,200 if kind=="eagle" else 238 if kind=="heron" else 353),"dir":-1,"phase":"entry","t":0.0,"hits":0,"flash":0.0,"origin":Vector2.ZERO,"target":Vector2.ZERO,"shadow":402.0,"aim":.8,"duration":.6,"attack_no":0,"chain":0}
 	checkpoint=Vector2(arena_start+62,385)
-	if direct:
-		player=checkpoint
-		camera=Vector2(arena_start,0)
-		grounded=true
-		velocity=Vector2.ZERO
+	player=checkpoint
+	camera=Vector2(arena_start,0)
+	grounded=true
+	swimming=false
+	velocity=Vector2.ZERO
+	knock=0
+	invuln=0
+	hp=3
+	transform_time=0
+	tongue=0
+	if not boss_only and not direct:
+		if not retry:
+			config.set_value("checkpoint",str(stage),{"score":score,"kills":kills,"elapsed":elapsed,"venom":venom})
+			save_progress()
 	for i in [0,3,5,8]:
 		var p: Vector2=ARENA_SLOTS[i]+Vector2(arena_start,0)
 		flies.append({"base":p,"pos":p,"p":float(i)*1.91,"alive":true,"arena":true,"slot":i,"respawn":0.0})
-	start_fx("bossIntro",boss.pos)
+	start_fx("bossIntro" if direct or retry else "checkpoint",boss.pos if direct or retry else player)
 
 func boss_floor(x: float,y: float) -> float:
 	var top:=402.0
@@ -943,6 +977,9 @@ func finish_stage():
 		completed.append(stage)
 		config.set_value("progress","completed",completed)
 	var entry={"time":int(elapsed*100+.5),"flies":score+arena_score,"kills":kills+1}
+	if not boss_only:
+		if config.has_section_key("checkpoint",str(stage)): config.erase_section_key("checkpoint",str(stage))
+		save_progress()
 	if not developer and not boss_only:
 		ranking.append(entry)
 		ranking.sort_custom(func(a,b): return a.time<b.time or (a.time==b.time and (a.flies>b.flies or (a.flies==b.flies and a.kills>b.kills))))
@@ -1240,6 +1277,9 @@ func _draw():
 func cinematic_tremor() -> Vector2:
 	var strength:=shake
 	var time:=clock
+	if effect=="bossIntro":
+		time=effect_t
+		strength=14*maxf(0,1-absf(effect_t-1.82)/.30) if effect_t>=1.82 else 0.0
 	if effect in ["damage","enemyDeath","bossHit","bossDeath","victory","final"]:
 		time=effect_t
 		var peak:=24.0 if effect=="bossDeath" else 16.0 if effect in ["victory","final"] else 13.0
@@ -1316,7 +1356,10 @@ func draw_landscape():
 		var pose_index:=3 if swimming else 2 if land>0 else 0 if grounded else 1
 		var name:="frog%d"%(pose_index+(4 if poisonous() else 0))
 		var p:=screen_pos(player)
-		center_stamp(art,data.art,name,p,stretch,face<0)
+		if effect in ["victory","final","checkpoint"]:
+			var hop:=absf(sin(effect_t*PI*2))*12
+			center_stamp(art,data.art,"frog1" if hop>3 else "frog0",p-Vector2(0,hop),Vector2.ONE,face<0)
+		else: center_stamp(art,data.art,name,p,stretch,face<0)
 		draw_local_venom(p,pose_index)
 	if stage==4:
 		for n in range(105):
@@ -1354,6 +1397,13 @@ func aim_marker(p: Vector2,r: float):
 func draw_boss():
 	if boss.is_empty(): return
 	var p:=screen_pos(boss.pos)
+	if effect=="checkpoint": return
+	if effect=="bossIntro":
+		var u:=clampf((effect_t-.55)/1.27,0,1)
+		var remain:=1-u*u*(3-2*u)
+		var offsets: Array[Vector2]=[Vector2(190,-215),Vector2(245,0),Vector2(245,0),Vector2(120,-250),Vector2(0,-245)]
+		p+=offsets[stage]*remain
+		if stage==3: p.y-=sin(u*PI)*55
 	var state: String=boss.phase
 	if state=="aim" or state=="dive":
 		aim_marker(screen_pos(Vector2(boss.target.x,boss.target.y if stage==4 else boss.shadow-3)),15+10*clampf(boss.t/maxf(.2,boss.aim),0,1))
@@ -1369,7 +1419,8 @@ func draw_boss():
 			pixel(Vector2(xx-r+2,p.y-86-z),Vector2(2*r-3,1),Color("#97a6ac"))
 			pixel(Vector2(xx-r+3,p.y-86-z),Vector2(2*r-9,1),Color("#e5e2cf") if boss.flash<=0 else PINK)
 	var pose_name: String=state if state in ["patrol","aim","dive","recoil","dead"] else "patrol"
-	var frame_index:=int(clock*12)%6 if pose_name=="patrol" else int(clock*8)%2
+	var anim_time:=effect_t if effect=="bossIntro" or effect=="bossDeath" else clock
+	var frame_index:=int(anim_time*12)%6 if pose_name=="patrol" else int(anim_time*8)%2
 	var name:="boss_%s_%d"%[pose_name,frame_index]
 	var r:=region(data.art[name])
 	var tint:=Color.WHITE if boss.flash<=0 else Color(1.15,.73,1.0)
@@ -1505,6 +1556,8 @@ func draw_map():
 		draw_circle(p,r-1,INK)
 		draw_circle(p,r-3,GREEN)
 		center_stamp(map_atlas,map_regions,"icon%d"%i,p)
+		if not developer and i>newest_stage():
+			ui_icon("cross",p,1,ui_color("muted"))
 		if i in completed:
 			draw_line(p+Vector2(4,7),p+Vector2(7,10),LIME,2)
 			draw_line(p+Vector2(7,10),p+Vector2(13,3),LIME,2)
@@ -1542,7 +1595,7 @@ func draw_map():
 	button(Rect2(162,240,53,23),"")
 	arrow(Vector2(188,251),-1,GOLD if map_target>0 else Color("#788b83"))
 	button(Rect2(265,240,53,23),"")
-	arrow(Vector2(291,251),1,GOLD if map_target<4 else Color("#788b83"))
+	arrow(Vector2(291,251),1,GOLD if map_target<(4 if developer else newest_stage()) else Color("#788b83"))
 	line_label("%02d/05"%(map_target+1),Vector2(240,257),10,CREAM,1)
 	button(Rect2(398,240,75,23),"PLAY",true)
 	if map_depart>0: draw_gate(1-clampf(map_depart/.48,0,1))
@@ -1681,12 +1734,18 @@ func draw_effect():
 				ui_text("%02d"%(stage+1),Vector2(40,24),2,Color(ui_color("honey"),q))
 				line_label(NAMES[stage],Vector2(42,46),19,Color(ui_color("cream"),q),0,true)
 				draw_journey(Vector2(381,25),stage,false,.52)
+		"checkpoint":
+			var q:=clampf(t/.25,0,1)*clampf((1.65-t)/.25,0,1)
+			fx_ring(effect_pos,12+t*45,GOLD,maxf(0,1-t/1.4))
+			impact_burst(effect_pos,t,60,106,1.45,[GOLD,LIME,CREAM])
+			cinematic_banner("CHECKPOINT","ROUTE COMPLETE",Vector2(240,100),GOLD,q)
+			if t>1.35: draw_gate(1-clampf((t-1.35)/.5,0,1))
 		"bossIntro":
 			var h:=roundi(17*minf(1,minf(t*5,(d-t)*4)))
 			pixel(Vector2.ZERO,Vector2(480,h),ui_color("ink"))
 			pixel(Vector2(0,270-h),Vector2(480,h),ui_color("ink"))
-			cinematic_frame(t,2.65,ui_color("rusLit"))
-			var q:=clampf(t/.5,0,1)
+			cinematic_frame(t,3.1,ui_color("rusLit"))
+			var q:=clampf((t-1.5)/.85,0,1)
 			var boss_marker:=screen_pos(boss.pos)
 			aim_marker(Vector2(clampf(boss_marker.x,50,430),clampf(boss_marker.y-40,72,176)),18)
 			stage_crest(Vector2(144,37),stage,13,true,false)
@@ -1695,6 +1754,9 @@ func draw_effect():
 				var w:=floori(160./count)
 				ui_bar(Rect2(162+i*w,32,w-2,9),clampf(q*count-i,0,1),[ui_color("rusLit")])
 			ui_text(BOSS_NAMES[stage],Vector2(240,54),1,ui_color("cream"),1)
+			if t>=1.82:
+				impact_burst(boss_marker,t-1.82,54,110,1.1,[ACCENTS[stage],GOLD,CREAM])
+			draw_gate(clampf(t/.55,0,1))
 		"bossDeath":
 			cinematic_frame(t,1.7,UI_POISON_PINK)
 			draw_rect(Rect2(Vector2.ZERO,SIZE),Color(.94,.84,.95,.28*maxf(0,1-t/.13)))

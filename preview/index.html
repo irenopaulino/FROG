@@ -101,7 +101,7 @@ function riverAI(e,dx,dy,dt,wet){
 const swamp=key==='pantano',night=key==='noite',spring=key==='primavera';
 const predatorSpeed=Math.pow(1.05,rain?4:spring?3:night?2:swamp?1:0);
 addEventListener('hashchange',()=>location.reload());
-function changeLevel(){if(juiceQueue)return;let i=stages.indexOf(key);if(state===2)markWorldComplete();mapOpen(i,Math.min(4,i+1))}
+function changeLevel(){if(juiceQueue)return;let i=stages.indexOf(key);if(state===2&&!launchArena)markWorldComplete();mapOpen(i,Math.min(4,i+1))}
 document.querySelector('#stage').addEventListener('click',changeLevel);
 document.querySelector('#stage').textContent=rain?'Go to Woodland':spring?'Go to Bridge':night?'Spring':swamp?'Go to Night':'Go to Marsh';
 const garden={
@@ -177,10 +177,11 @@ function addBossArena(map){
  }
  return map;
 }
-function initBossFight(direct=false){
+function initBossFight(direct=false,retry=false){
  if(arenaActive)return;
  arenaActive=true;arenaWon=false;bossRespawn=0;
- if(direct){f.x=arenaStart+62;f.y=385;f.vx=f.vy=0;f.ground=true;camX=arenaStart;camY=0}
+ f.x=arenaStart+62;f.y=385;f.vx=f.vy=f.knock=0;f.ground=true;f.swim=false;f.inv=0;f.tongue=0;camX=arenaStart;camY=0;hp=3;
+ if(!direct&&!retry&&!juiceDemo&&!editing)saveBlue(checkpointKey,{score,kills:poisonKills,elapsed,venom});
  cp=arenaStart+62;
  let kind=bossPlan.kind;
  boss={kind,x:arenaStart+720,y:kind==='eagle'?200:kind==='heron'?238:353,dir:-1,phase:'entry',t:0,hits:0,flash:0,ox:0,oy:0,tx:0,ty:0,shadowY:402,aimDuration:.8,attackNo:0,deadY:0};
@@ -188,7 +189,7 @@ function initBossFight(direct=false){
  for(let i of [0,3,5,8]){
   let [x,y]=arenaSlots[i];flies.push({x:arenaStart+x,y,bx:arenaStart+x,by:y,p:i*1.91,alive:true,arena:true,slot:i,respawn:0});
  }
- msgTime=0;juiceStart('bossIntro',boss.x,boss.y);
+ msgTime=0;juiceStart(direct||retry?'bossIntro':'checkpoint',direct||retry?boss.x:f.x,direct||retry?boss.y:f.y,{force:true});
 }
 function resetBossFight(){
  boss=null;arenaActive=arenaWon=false;bossRespawn=0;
@@ -253,7 +254,7 @@ function updateBoss(dt){
  if(b.phase==='dead'){
   if(k==='heron')b.y=tow(b.y,-80,dt*510);else if(k==='eagle')b.y=tow(b.y,352,dt*180);
   if(b.t>=1.35&&!arenaWon){arenaWon=true;message('EXIT OPEN',1.7);tone(420,1000,.32)}
-  if(arenaWon&&f.x>=arenaRight-44){state=2;tone(440,880,.36)}
+  if(arenaWon&&f.x>=arenaRight-44&&juice?.kind!=='bossDeath'){state=2;tone(440,880,.36)}
   return
  }
  if(b.phase==='recoil'){
@@ -337,7 +338,7 @@ function controlAt(x,y){
  if(y<410||y>522)return '';
  return pads.find(([cx])=>Math.abs(x-2*cx)<=54)?.[2]||''
 }
-function axis(){let a=(keys.has('ArrowRight')||keys.has('KeyD')?1:0)-(keys.has('ArrowLeft')||keys.has('KeyA')?1:0);for(let [x,y] of touches.values()){let k=controlAt(x,y);if(k==='left'||k==='right')a=k==='left'?-1:1;}return a}function harm(x){if(f.inv>0||state)return;hp--;f.inv=1.5;f.knock=.105;f.ground=false;f.coyote=0;f.land=0;f.vx=f.x>=x?320:-320;f.vy=-340;shake=12;freeze=.07;flash=.5;burst(f.x,f.y,18,'#f6a17d',210);tone(150,65,.25);if(hp<=0){state=1;juiceStart('defeat',f.x,f.y)}else {juiceStart('damage',f.x,f.y)};if(hp>0&&!juice)message('WATCH OUT!',1)}function step(dt){clock+=dt;msgTime=Math.max(0,msgTime-dt);shake=tow(shake,0,dt*32);flash=Math.max(0,flash-dt*3.5);if(state)return;if(freeze>0){freeze-=dt;return}transformTime=Math.max(0,transformTime-dt);let a=axis();f.land=Math.max(0,f.land-dt);f.pose=Math.max(0,f.pose-dt);if(a&&f.tongue<=0)f.face=a;if(jump)f.buffer=.13;jump=false;f.buffer=Math.max(0,f.buffer-dt);f.cool=Math.max(0,f.cool-dt);f.inv=Math.max(0,f.inv-dt);if(f.ground){f.coyote=.11;f.jumps=0}else f.coyote=Math.max(0,f.coyote-dt);let pond=pools.find(([x,y,w,h])=>f.x>=x&&f.x<x+w&&f.y+5>=y-(f.swim?3:0)&&f.y+5<=y+h);
+function axis(){let a=(keys.has('ArrowRight')||keys.has('KeyD')?1:0)-(keys.has('ArrowLeft')||keys.has('KeyA')?1:0);for(let [x,y] of touches.values()){let k=controlAt(x,y);if(k==='left'||k==='right')a=k==='left'?-1:1;}return a}function harm(x){if(f.inv>0||state||arenaWon||juice?.kind==='bossDeath')return;hp--;f.inv=1.5;f.knock=.105;f.ground=false;f.coyote=0;f.land=0;f.vx=f.x>=x?320:-320;f.vy=-340;shake=12;freeze=.07;flash=.5;burst(f.x,f.y,18,'#f6a17d',210);tone(150,65,.25);if(hp<=0){state=1;juiceStart('defeat',f.x,f.y)}else {juiceStart('damage',f.x,f.y)};if(hp>0&&!juice)message('WATCH OUT!',1)}function step(dt){clock+=dt;msgTime=Math.max(0,msgTime-dt);shake=tow(shake,0,dt*32);flash=Math.max(0,flash-dt*3.5);if(state)return;if(freeze>0){freeze-=dt;return}transformTime=Math.max(0,transformTime-dt);let a=axis();f.land=Math.max(0,f.land-dt);f.pose=Math.max(0,f.pose-dt);if(a&&f.tongue<=0)f.face=a;if(jump)f.buffer=.13;jump=false;f.buffer=Math.max(0,f.buffer-dt);f.cool=Math.max(0,f.cool-dt);f.inv=Math.max(0,f.inv-dt);if(f.ground){f.coyote=.11;f.jumps=0}else f.coyote=Math.max(0,f.coyote-dt);let pond=pools.find(([x,y,w,h])=>f.x>=x&&f.x<x+w&&f.y+5>=y-(f.swim?3:0)&&f.y+5<=y+h);
 let swim=!!pond;
 let dive=keys.has('ArrowDown')||keys.has('KeyS')||[...touches.values()].some(p=>controlAt(...p)==='down');
 f.knock=Math.max(0,f.knock-dt);if(swim!==f.swim){burst(f.x,f.y,16,'#8cdbd2',160);tone(260,75,.2)}f.swim=swim;if(swim){f.jumps=0;if(!f.knock){
@@ -2315,7 +2316,7 @@ function roughTitle(text,cx,cy,height,color=PA.cream,progress=1,maxWidth=438){
  draw(4,5,PA.ink);draw(0,0,color);g.restore()}x+=w*scale
  }
 }
-const juiceDur={stage:2.42,transition:1.55,bossIntro:2.65,damage:.48,enemyDeath:.88,bossHit:.75,bossDeath:3.35,victory:3.05,defeat:2.7,final:8.8,venom:1.1};
+const juiceDur={stage:2.42,transition:1.55,checkpoint:1.85,bossIntro:3.1,damage:.48,enemyDeath:.88,bossHit:.75,bossDeath:3.35,victory:3.05,defeat:2.7,final:8.8,venom:1.1};
 let juice=null,juiceDemo=false,juiceQueue=null,lastState=0,juiceClock=0,previewMode='game',juiceMuted=false;
 const juiceNames={stage:'Stage entrance',transition:'Stage transition',bossIntro:'Boss encounter',damage:'Damage',enemyDeath:'Enemy defeat',bossHit:'Boss hit',bossDeath:'Boss defeated',victory:'Stage cleared',defeat:'Game over',final:'Finale',venom:'Venom charged'};
 function juiceSound(kind){
@@ -2326,19 +2327,20 @@ function juiceSound(kind){
  if(kind==='damage'||kind==='defeat'){note(160,0,.35,.095,'triangle',55);note(470,.03,.17,.035,'square',100);if(kind==='defeat')chord([330,247,165],.5,.7,.04)}
  else if(kind==='enemyDeath'||kind==='bossHit'||kind==='venom'){note(95,0,.25,.10,'triangle',45);note(600,.025,.23,.04,'triangle',1100);note(900,.13,.19,.035,'triangle',320)}
  else if(kind==='bossIntro'){note(65,0,.95,.09,'triangle',39);chord([110,147,165],.65,.68,.053);note(70,1.42,.48,.075,'triangle',38)}
+ else if(kind==='checkpoint'){chord([392,523,659,784],0,.45,.055)}
  else if(kind==='bossDeath'){note(80,0,.4,.09,'triangle',40);let notes=[262,330,392,523,659,784];notes.forEach((n,i)=>note(n,.22+i*.14,.45,.053));chord([262,392,523,659],1.1,1,.04);if(kind==='final'){[523,659,784,1047,880,784,659,523].forEach((n,i)=>note(n,2.15+i*.22,.58,.046));chord([262,330,392,523,784],4.05,2,.037)}}
  else {note(330,0,.38,.05,'triangle',550);note(523,.25,.42,.04,'triangle',740)}
  }catch{}
 }
 function juiceStart(kind,x=f?.x||0,y=f?.y||0,opts={}){
- let priority={damage:1,enemyDeath:2,bossHit:2,venom:1,stage:4,bossIntro:5,bossDeath:7,victory:6,defeat:8,final:9,transition:9};
+ let priority={damage:1,enemyDeath:2,bossHit:2,venom:1,stage:4,checkpoint:5,bossIntro:5,bossDeath:7,victory:6,defeat:8,final:9,transition:9};
  if(juice&&!opts.force&&priority[juice.kind]>priority[kind]&&juice.t<juice.d*.85)return;
  let px=clamp((x-camX)/2,25,455),py=clamp((y-camY)/2,24,244);
  juice={kind,t:0,d:juiceDur[kind],x:px,y:py,seed:Math.random()*1000,stage:opts.stage||uiNames[stages.indexOf(key)],boss:opts.boss||bossPlan.name};
- if(['stage','transition','bossIntro','bossDeath','victory','defeat','final'].includes(kind)){keys.clear();touches.clear();jump=lick=false}juiceSound(kind);msgTime=0;
+ if(['stage','checkpoint','transition','bossIntro','bossDeath','victory','defeat','final'].includes(kind)){keys.clear();touches.clear();jump=lick=false}juiceSound(kind);msgTime=0;
 }
-function juiceTimeScale(){if(!juice)return 1;const k=juice.kind,t=juice.t;if(k==='stage'||k==='transition'||k==='bossIntro')return 0;if(k==='damage')return t<.11?0:1;if(k==='enemyDeath'||k==='bossHit')return t<.10?0:t<.24?.28:1;if(k==='bossDeath')return t<.15?0:t<.85?.24:1;return 1}
-function juiceUpdate(dt){juiceClock+=dt;if(!juice)return;juice.t+=dt;if(juice.t>=juice.d){juice=null;if(juiceQueue){let next=juiceQueue;juiceQueue=null;next()}}}
+function juiceTimeScale(){if(!juice)return 1;const k=juice.kind,t=juice.t;if(k==='stage'||k==='checkpoint'||k==='transition'||k==='bossIntro')return 0;if(k==='damage')return t<.11?0:1;if(k==='enemyDeath'||k==='bossHit')return t<.10?0:t<.24?.28:1;if(k==='bossDeath')return t<.15?0:t<.85?.24:1;return 1}
+function juiceUpdate(dt){juiceClock+=dt;if(!juice)return;juice.t+=dt;if(juice.kind==='bossIntro'&&juice.t-dt<1.82&&juice.t>=1.82)tone(95,35,.26);if(juice.t>=juice.d){let finished=juice.kind;juice=null;if(finished==='checkpoint'&&boss){juiceStart('bossIntro',boss.x,boss.y,{force:true});return}if(finished==='bossIntro'&&boss?.phase==='entry')nextBossPatrol();if(finished==='bossDeath'){freeze=0;f.knock=f.vx=f.vy=0;}if(juiceQueue){let next=juiceQueue;juiceQueue=null;next()}}}
 function jrect(x,y,w,h,col,alpha=1){g.save();g.globalAlpha=clamp(alpha,0,1);B(x,y,w,h,col);g.restore()}
 function jRing(cx,cy,r,col,alpha=1,segments=30){if(r<=0)return;g.save();g.globalAlpha=clamp(alpha,0,1);for(let i=0;i<segments;i++){let a=i*Math.PI*2/segments,ex=cx+Math.cos(a)*r,ey=cy+Math.sin(a)*r*.72;B(ex,ey,3,2,col)}g.restore()}
 function jBurst(a,cx,cy,count,power,colors,gravity=45,life=1.1){let t=a.t;
@@ -2470,14 +2472,15 @@ function juiceDraw(){
   greenGate(t/1.54);let q=clamp((t-1.02)/.33,0,1)*clamp((a.d-t)/.45,0,1);
   g.save();g.globalAlpha=q;jrect(0,0,480,56,PA.ink,.65*q);ico('leaf',22,26,2,PA.leaf);pixelText(String(stage+1).padStart(2,'0'),42,24,2,PA.lit);roughTitle(a.stage,145,39,18,PA.cream,1,190);pathIcons(374,25,stage,false,.51);g.restore();return
  }
+ if(k==='checkpoint'){jRing(cx,cy,10+t*50,PA.honey,fade);jBurst(a,cx,cy,55,105,golds,25,1.4);jBanner(a,'CHECKPOINT','ROUTE COMPLETE',PA.honey,26);if(t>1.35)greenGate(1-clamp((t-1.35)/.5,0,1));return}
  if(k==='bossIntro'){
   jVignette(.48);let h=Math.round(20*Math.min(1,t*5,(a.d-t)*4));jBars(h);
-  let q=clamp((t-.22)/.34,0,1)*clamp((a.d-t)/.3,0,1),sx=clamp(cx,70,410),sy=clamp(cy-60,49,160);g.save();g.globalAlpha=q;
+  let q=clamp((t-1.5)/.85,0,1)*clamp((a.d-t)/.3,0,1),sx=clamp(cx,70,410),sy=clamp(cy-60,49,160);g.save();g.globalAlpha=q;
   // Keep boss sprite exposed. A danger marker and the rising health bar identify the threat.
   ico('danger',sx,sy-6+Math.sin(t*6)*3,2,PA.honey);
   const bw=150,barX=240-bw/2,yy=38;crest(barX-17,yy+4,12,bossPlan.kind,true,false);B(barX-2,yy-2,bw+4,11,PA.ink);
   for(let j=0;j<bossPlan.hp;j++){let seg=bw/bossPlan.hp,w=Math.max(0,Math.min(seg-2,(q*bossPlan.hp-j)*(seg-2)));B(barX+j*seg,yy,seg-2,7,PA.deep);if(w)B(barX+j*seg,yy,w,7,PA.rusLit)}
-  pixelText(a.boss,240,yy+19,1,PA.cream,'center');g.restore();return
+  pixelText(a.boss,240,yy+19,1,PA.cream,'center');g.restore();if(t>=1.82)jBurst({...a,t:t-1.82},cx,cy,52,110,golds,32,1.1);greenGate(clamp(t/.55,0,1));return
  }
  if(k==='bossDeath'){
   jVignette(.43*fade);spark(cx,cy,20+t*110,poisonBlue,Math.max(0,1-t/1.1));jRing(cx,cy,18+t*170,poisonPink,Math.max(0,1-t/1.5),60);jBurst(a,cx,cy,100,186,tox,35,1.7);
@@ -2494,7 +2497,7 @@ function juiceDraw(){
  }
  if(k==='victory'){
   jrect(0,0,480,270,PA.ink,.16*fade);confetti(a,56,golds);jBurst(a,240,108,48,115,golds,16,1.2);
-  let q=clamp((t-.18)/.3,0,1)*clamp((a.d-t)/.4,0,1);g.save();g.globalAlpha=q;crest(240,99,30,bossPlan.kind,true,true);pathIcons(240,172,stage,true,.81);ico('arrow',240,217,2,PA.honey);g.restore();return
+  let q=clamp((t-.18)/.3,0,1)*clamp((a.d-t)/.4,0,1);g.save();g.globalAlpha=q;crest(240,99,30,bossPlan.kind,true,true);pathIcons(240,172,stage,true,.81);ico('arrow',240,217,2,PA.honey);g.restore();roughTitle('STAGE CLEAR',240,52,24,PA.honey,q,250);return
  }
  if(k==='final'){
   jrect(0,0,480,270,PA.ink,.32);confetti(a,150,golds);
@@ -2709,20 +2712,21 @@ function mapSymbol(name,x,y,scale=1){
  for(let j=0;j<matrix.length;j++)for(let i=0;i<matrix[j].length;i++){let v=matrix[j][i];if(v!=='.')B(ox+i*scale-1,oy+j*scale-1,scale+2,scale+2,'#27343a')}
  for(let j=0;j<matrix.length;j++)for(let i=0;i<matrix[j].length;i++){let v=matrix[j][i];if(colors[v])B(ox+i*scale,oy+j*scale,scale,scale,colors[v])}
 }
+function unlockedStage(){let i=0;while(i<4&&mapCompleted.has(i))i++;return i}
 function mapGo(index,playWhenArrived=false){
  if(mapLeaving>0)return;
- index=Math.max(0,Math.min(4,index));mapTarget=index;mapQueuedPlay=playWhenArrived;
+ index=Math.max(0,Math.min(unlockedStage(),index));mapTarget=index;mapQueuedPlay=playWhenArrived;
  if(!mapLeg&&mapTarget===mapCurrent&&mapQueuedPlay)mapPlay();
 }
 function mapPlay(){
- if(mapLeaving>0)return;
+ if(mapLeaving>0||mapCurrent>unlockedStage())return;
  if(mapLeg||mapTarget!==mapCurrent){mapQueuedPlay=true;return}
  mapQueuedPlay=false;mapLeaving=.001;tone(440,740,.13);
 }
 function mapOpen(index=stages.indexOf(key),destination=index){
  juice=null;juiceDemo=false;juiceQueue=null;uiMode='stages';document.querySelector('#uiView').value='stages';document.body.classList.remove('menu-open');document.body.classList.add('map-open');
  keys.clear();touches.clear();jump=lick=false;
- mapCurrent=Math.max(0,index);mapTarget=Math.max(0,Math.min(4,destination));mapX=mapNodes[mapCurrent].x;mapY=mapNodes[mapCurrent].y;mapLeg=null;mapQueuedPlay=false;mapLeaving=0;mapTime=0
+ mapCurrent=Math.max(0,Math.min(unlockedStage(),index));mapTarget=Math.max(0,Math.min(unlockedStage(),destination));mapX=mapNodes[mapCurrent].x;mapY=mapNodes[mapCurrent].y;mapLeg=null;mapQueuedPlay=false;mapLeaving=0;mapTime=0
 }
 function mapStep(dt){
  mapTime+=dt;
@@ -2792,7 +2796,7 @@ function mapDraw(){
   disk(x,y+2,r+2,'#26343b');disk(x,y,r+1,sel?'#f2d58c':'#9fa985');disk(x,y,r-1,'#253b3d');disk(x,y,r-3,sel?'#40594b':'#324c48');
   // Thin highlight on the upper lip, shared by all five icons.
   B(x-5,y-r+1,11,1,sel?'#fff0b7':col);
-  mapSymbol(n.icon,x,y,1);
+  mapSymbol(n.icon,x,y,1);if(i>unlockedStage())ico('cross',x,y,1,PA.muted);
   if(done){disk(x+r-1,y+r-1,5,'#26323a');ico('check',x+r-1,y+r-1,1,'#dce9a0',null)}
   if(sel){let pulse=.5+.5*Math.sin(mapTime*5);g.save();g.globalAlpha=.55+pulse*.35;for(let j=0;j<4;j++){let a=Math.PI/4+j*Math.PI/2;B(x+Math.cos(a)*(r+4)-1,y+Math.sin(a)*(r+4)-1,3,3,'#f4dfa0')}g.restore()}
   // Particles never obscure the pictogram, trail or frog. No future enemies are shown.
@@ -2819,7 +2823,7 @@ function mapDraw(){
  mapPlate(7,7,146,23);roughTitle('BLUE LAKE TALES',80,18,15,'#f2d58c',1,134);
  mapPlate(7,240,47,23);g.save();g.translate(28,251);g.rotate(Math.PI);ico('arrow',0,0,1,'#e6d79c',null);g.restore();
  mapPlate(162,240,53,23,mapTarget>0?'#b0bd81':'#53666a');g.save();g.translate(188,251);g.rotate(Math.PI);ico('arrow',0,0,1,mapTarget>0?'#f0dea6':'#798981',null);g.restore();
- mapPlate(265,240,53,23,mapTarget<4?'#b0bd81':'#53666a');ico('arrow',291,251,1,mapTarget<4?'#f0dea6':'#798981',null);
+ mapPlate(265,240,53,23,mapTarget<unlockedStage()?'#b0bd81':'#53666a');ico('arrow',291,251,1,mapTarget<unlockedStage()?'#f0dea6':'#798981',null);
  // The number identifies the selected clearing; no stage name or preview leaks future content.
  pixelText(String(mapTarget+1).padStart(2,'0')+'/05',240,253,1,'#f2e0a8','center');
  mapPlate(398,240,75,23,'#e6cd80');B(400,242,71,17,'#54744f');ico('arrow',414,251,1,'#f4e5b3',null);pixelText('PLAY',440,255,1,'#f4e5b3','center');
@@ -3295,6 +3299,11 @@ function bossArenaArt(){
   let xx=Q(side),col=rain?'#694f48':PA.bark;
   for(let j=128;j<201;j+=18){B(xx-5,j,10,20,PA.ink);B(xx-3,j+1,6,18,col);B(xx-3,j+1,2,15,PA.barkLit);B(xx-4,j+14,8,2,PA.deep)}
  }
+ if(juice?.kind==='checkpoint')return;
+ let intro=juice?.kind==='bossIntro',u=intro?clamp((juice.t-.55)/1.27,0,1):1,rem=1-u*u*(3-2*u);
+ let offset={eagle:[190,-215],rat:[245,0],snake:[245,0],beetle:[120,-250],heron:[0,-245]}[k]||[0,0];
+ if(intro){let dx=offset[0]*rem,dy=offset[1]*rem-(k==='beetle'?Math.sin(u*Math.PI)*55:0);x+=dx;y+=dy;
+ if(k==='heron'||k==='eagle'){g.save();g.translate(dx,dy);if(k==='heron')heronDraw(boss);else bossRender();g.restore();return}}
  if(k==='heron'){heronDraw(boss);return}
  if(k==='eagle'){bossRender();return}
  if(aim){
@@ -3366,13 +3375,13 @@ function draw(){
  for(let e of enemies){if(arenaActive||e.dead||e.x<camX-160||e.x>camX+1120)continue;let x=Q(e.x),y=Q(e.y);if(rain)riverEnemy(e,x,y);else if(spring&&e.k!=='wasp')springEnemy(e,x,y);else if(night&&e.k!=='owl')beast(e,x,y);else if(e.k==='rat'||e.k==='lizard')drawCrawler(e,x,y);else if(e.k==='fox')drawFox(e,x,y);else{if(e.s===1){let a=Q(e.tx),b=Q(e.ty);B(a-8,b,5,1,PA.honey);B(a+4,b,5,1,PA.honey);B(a,b-8,1,5,PA.honey);B(a,b+4,1,5,PA.honey);if(!spring)txt('!',x,y-17,13,PA.honey,'center')}if(spring)springEnemy(e,x,y);else if(night)beast(e,x,y);else drawBird(e,x,y)}}
  bossArenaArt();
  for(let p of fx)if(p.l>.04)B(Q(p.x),Q(p.y),p.r>3?2:1,1,p.col===poisonPink||p.col===poisonBlue?p.col:p.col===gold?PA.honey:p.col==='#f6a17d'?PA.rust:PA.lit);
- if(isPoisonous()||f.inv<=0||Math.floor(clock*15)%2===0)drawFrog(Q(f.x),Q(f.y));
+ if(isPoisonous()||f.inv<=0||Math.floor(clock*15)%2===0||['checkpoint','victory','final'].includes(juice?.kind)){let celebrate=['checkpoint','victory','final'].includes(juice?.kind),hop=celebrate?Math.abs(Math.sin(juice.t*Math.PI*2))*12:0;drawFrog(Q(f.x),Q(f.y)-hop)}
  if(f.swim){let x=Q(f.x),y=Q(f.y);stamp(g,rippleA,x-15,y+6);stamp(g,rippleB,x+6,y+6)}
  g.restore();
  if(rain)rainPass();if(editing)return dg.drawImage(scene,0,0,W,H);
- let cleanCinema=juice&&['stage','transition','bossIntro','bossDeath','victory','defeat','final'].includes(juice.kind);
+ let cleanCinema=juice&&['stage','checkpoint','transition','bossIntro','bossDeath','victory','defeat','final'].includes(juice.kind);
  if((uiMode==='game'||uiMode==='mobile')&&!cleanCinema)uiHUD();
- if((mobile&&uiMode==='game')||uiMode==='mobile')for(let [x,t,action] of pads)uiPad(x,t,action);
+ if(!cleanCinema&&((mobile&&uiMode==='game')||uiMode==='mobile'))for(let [x,t,action] of pads)uiPad(x,t,action);
  if((uiMode==='game'||uiMode==='mobile')&&!cleanCinema)bossArenaHUD();
 
  if(flash>.15){B(0,0,480,2,PA.rust);B(0,268,480,2,PA.rust)}
@@ -3385,10 +3394,10 @@ function savePNG(canvas,name){let a=document.createElement('a');a.download=name;
 function exportAtlas(){let placements=[],x=0,y=0,h=0;for(let [name,im] of kit){if(x+im.width>512){x=0;y+=h+4;h=0}placements.push([im,x,y]);x+=im.width+4;h=Math.max(h,im.height)}let a=bitmap(512,y+h,c=>{for(let [im,x,y] of placements)stamp(c,im,x,y)});savePNG(a,'FROG_atlas_'+ART_SEED+'.png')}
 addEventListener('keydown',e=>{if(e.repeat)return;if(e.code==='KeyE')savePNG(scene,'FROG_frame_'+ART_SEED+'.png');if(e.code==='KeyP')exportAtlas()});
 
-addEventListener('keydown',e=>{if(uiMode==='stages'){mapKey(e);return}if(editing||juiceDemo||juiceQueue||juice&&['stage','bossIntro','bossDeath','victory','defeat','final'].includes(juice.kind))return;if(['Space','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.code))e.preventDefault();if(!e.repeat){if(e.code==='Enter'&&state){e.preventDefault();if(state===2&&!rain)changeLevel();else restartRun();return}if(['Space','KeyZ','ArrowUp','KeyW'].includes(e.code))jump=true;if(['KeyX','KeyJ','KeyK'].includes(e.code))lick=true;if(e.code==='KeyR'&&state)restartRun()}keys.add(e.code)});addEventListener('keyup',e=>keys.delete(e.code));addEventListener('blur',()=>{keys.clear();touches.clear();jump=lick=false;f.buffer=0});function coords(e){let r=c.getBoundingClientRect();return[(e.clientX-r.left)*960/r.width,(e.clientY-r.top)*540/r.height]}c.addEventListener('pointerdown',e=>{if(uiMode==='stages'){let [x,y]=coords(e).map(v=>v/2);mapTap(x,y);return}if(editing){editAt(coords(e));return}if(juiceDemo||juiceQueue||juice&&['stage','bossIntro','bossDeath','victory','defeat','final'].includes(juice.kind))return;
+addEventListener('keydown',e=>{if(uiMode==='stages'){mapKey(e);return}if(editing||juiceDemo||juiceQueue||juice&&['stage','checkpoint','bossIntro','bossDeath','victory','defeat','final'].includes(juice.kind))return;if(['Space','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.code))e.preventDefault();if(!e.repeat){if(e.code==='Enter'&&state){e.preventDefault();if(state===2){if(rain)mapOpen();else changeLevel()}else restartRun();return}if(['Space','KeyZ','ArrowUp','KeyW'].includes(e.code))jump=true;if(['KeyX','KeyJ','KeyK'].includes(e.code))lick=true;if(e.code==='KeyR'&&state)restartRun()}keys.add(e.code)});addEventListener('keyup',e=>keys.delete(e.code));addEventListener('blur',()=>{keys.clear();touches.clear();jump=lick=false;f.buffer=0});function coords(e){let r=c.getBoundingClientRect();return[(e.clientX-r.left)*960/r.width,(e.clientY-r.top)*540/r.height]}c.addEventListener('pointerdown',e=>{if(uiMode==='stages'){let [x,y]=coords(e).map(v=>v/2);mapTap(x,y);return}if(editing){editAt(coords(e));return}if(juiceDemo||juiceQueue||juice&&['stage','checkpoint','bossIntro','bossDeath','victory','defeat','final'].includes(juice.kind))return;
  if(uiMode!=='game'&&uiMode!=='mobile'){let [px,py]=coords(e).map(v=>v/2);if(uiMode==='stages'){if(px>=140&&px<=340){let i=Math.floor((py-85)/24);if(i>=0&&i<5&&((py-85)%24)<20)openScene(stages[i],false)}return}if(px>160&&px<320){if(uiMode==='menu'){if(py>=128&&py<=148){mapOpen()}else if(py>=155&&py<=175){mapOpen()}}else if(py>=155&&py<=175){if(uiMode==='intro')openScene(key,true);else if(uiMode==='pause')setUIMode('game');else if(uiMode==='victory'&&!rain)changeLevel();else {restartRun();setUIMode('game')}}else if(py>=182&&py<=202)setUIMode('menu')}return}
  if(uiMode==='mobile')return;
- if(state){let [px,py]=coords(e).map(v=>v/2);if(px>=160&&px<=320&&py>=182&&py<=202){restartRun();setUIMode('menu')}else if(px>=160&&px<=320&&py>=155&&py<=175){if(state===2&&!rain)changeLevel();else restartRun()}return}if(e.pointerType==='touch')mobile=true;let p=coords(e);touches.set(e.pointerId,p);c.setPointerCapture(e.pointerId);let action=controlAt(...p);if(action==='jump')jump=true;if(action==='lick')lick=true;if(ac?.state==='suspended')ac.resume()});c.addEventListener('pointermove',e=>{if(touches.has(e.pointerId))touches.set(e.pointerId,coords(e))});for(let event of ['pointerup','pointercancel','lostpointercapture'])c.addEventListener(event,e=>touches.delete(e.pointerId));const full=document.querySelector('#full');async function toggleFull(){try{if(document.fullscreenElement||document.webkitFullscreenElement){const exit=document.exitFullscreen||document.webkitExitFullscreen;await exit?.call(document)}else{const root=document.documentElement,enter=root.requestFullscreen||root.webkitRequestFullscreen;if(!enter){full.title='Use a opcao de tela cheia do navegador';full.setAttribute('aria-label',full.title);return}await enter.call(root)}}catch(e){console.warn(e)}}full?.addEventListener('click',toggleFull);document.querySelector('#bossPicker').addEventListener('change',e=>{if(e.target.value&&!editing)openScene(e.target.value,true)});
+ if(state){let [px,py]=coords(e).map(v=>v/2);if(px>=160&&px<=320&&py>=182&&py<=202){setUIMode('menu')}else if(px>=160&&px<=320&&py>=155&&py<=175){if(state===2){if(rain)mapOpen();else changeLevel()}else restartRun()}return}if(e.pointerType==='touch')mobile=true;let p=coords(e);touches.set(e.pointerId,p);c.setPointerCapture(e.pointerId);let action=controlAt(...p);if(action==='jump')jump=true;if(action==='lick')lick=true;if(ac?.state==='suspended')ac.resume()});c.addEventListener('pointermove',e=>{if(touches.has(e.pointerId))touches.set(e.pointerId,coords(e))});for(let event of ['pointerup','pointercancel','lostpointercapture'])c.addEventListener(event,e=>touches.delete(e.pointerId));const full=document.querySelector('#full');async function toggleFull(){try{if(document.fullscreenElement||document.webkitFullscreenElement){const exit=document.exitFullscreen||document.webkitExitFullscreen;await exit?.call(document)}else{const root=document.documentElement,enter=root.requestFullscreen||root.webkitRequestFullscreen;if(!enter){full.title='Use a opcao de tela cheia do navegador';full.setAttribute('aria-label',full.title);return}await enter.call(root)}}catch(e){console.warn(e)}}full?.addEventListener('click',toggleFull);document.querySelector('#bossPicker').addEventListener('change',e=>{if(e.target.value&&!editing)openScene(e.target.value,true)});
 const panel=document.querySelector('#panel'),tool=document.querySelector('#tool'),scrollMap=document.querySelector('#scrollMap'),info=document.querySelector('#info');
 const copyMap=a=>JSON.parse(JSON.stringify(a));
 let editing=false,held=null,undo=[],original=copyMap(template);
@@ -3497,6 +3506,7 @@ function readBlue(k,d){try{return mem[k]??JSON.parse(localStorage.getItem('bluel
 function saveBlue(k,v){mem[k]=v;try{localStorage.setItem('bluelt:'+k,JSON.stringify(v))}catch{}}
 let elapsed=0,standing=0,board=[],musicOn=readBlue('music',true),bus=null,track='',beat=0,nextBeat=0;
 const rankKey='times:'+key+':'+factor+':'+(launchArena?'arena':'story');
+const checkpointKey='checkpoint:'+key+':'+factor;
 function recordClear(){
  if(juiceDemo||editing||standing)return;
  let entry={time:Math.round(elapsed*100),bugs:score,kills:poisonKills+Number(arenaWon)};
@@ -3516,7 +3526,7 @@ function results(mode){
  pixelText('LOCAL TOP 3',240,111,1,PA.leaf,'center');
  let list=standing?board:readBlue(rankKey,[]);
  for(let i=0;i<3;i++){let v=list[i];row(123+11*i,i+1,v?v.bugs:'-',v?v.kills:'-',v?stampTime(v.time):'--:--.--',standing===i+1?PA.lit:PA.cream)}
- uiButton(160,155,160,success&&!rain?'NEXT STAGE':'RETRY',true);uiButton(160,182,160,'MENU')
+ uiButton(160,155,160,success?(rain?'WORLD MAP':'NEXT STAGE'):'RETRY',true);uiButton(160,182,160,'MENU')
 }
 // Original eight-bar arrangements. Each row carries tempo, tonic, bass movement and melodic contour.
 const themes=[
@@ -3560,13 +3570,13 @@ addEventListener('pointerdown',unlockBlue,true);
 addEventListener('keydown',e=>{if(e.code==='KeyM'&&!e.repeat)toggleBlue();else unlockBlue()},true);
 addEventListener('visibilitychange',()=>{if(document.hidden)silence()});
 
-function restartRun(){elapsed=standing=0;board=[];juice=null;juiceQueue=null;lastState=0;reset();if(launchArena)initBossFight(true);else juiceStart('stage',f.x,f.y,{force:true})}
+function restartRun(){elapsed=standing=0;board=[];juice=null;juiceQueue=null;lastState=0;reset();let cpSave=launchArena?null:readBlue(checkpointKey,null);if(launchArena)initBossFight(true);else if(cpSave){score=cpSave.score||0;poisonKills=cpSave.kills||0;elapsed=cpSave.elapsed||0;venom=cpSave.venom||0;initBossFight(false,true)}else juiceStart('stage',f.x,f.y,{force:true})}
 document.querySelector('#uiView').onchange=e=>{juice=null;juiceDemo=false;setUIMode(e.target.value)};document.querySelector('#juicePlay').onclick=()=>demoJuice(document.querySelector('#juicePicker').value);document.querySelector('#juiceReturn').onclick=()=>{juiceDemo=false;setUIMode('game');restartRun()};document.querySelector('#juiceMute').onclick=e=>{juiceMuted=!juiceMuted;e.target.textContent=juiceMuted?'Sound: off':'Sound: on';if(juiceMuted)silence();else unlockBlue()};
 document.querySelector('#uiStage').value=key;
 document.querySelector('#uiStage').onchange=e=>openScene(e.target.value,false);
 document.querySelector('#uiPause').onclick=()=>setUIMode(uiMode==='pause'?'game':'pause');document.querySelector('#uiMap').onclick=()=>mapOpen();
 addEventListener('keydown',e=>{if(e.code==='Escape'&&!editing&&!e.defaultPrevented&&uiMode!=='stages')setUIMode(uiMode==='game'?'pause':'game')});
-restartRun();if(boot.previewKind)demoJuice(boot.previewKind);else if(!directBoot)mapOpen();let last=performance.now(),acc=0;function frame(now){if(window.__frogRun!==runToken)return;acc+=Math.min((now-last)/1000,.08);last=now;while(acc>=1/120){if(uiMode==='stages')mapStep(1/120);else if(!editing&&uiMode==='game'){juiceUpdate(1/120);if(juiceDemo){clock+=1/120;}else{if(!state&&!['stage','bossIntro','transition','bossDeath'].includes(juice?.kind))elapsed+=1/120;let speed=juiceTimeScale();if(speed>0)step(speed/120);if(state!==lastState&&!(state===2&&juice?.kind==='bossDeath')){lastState=state;if(state===2){recordClear();markWorldComplete();juiceStart(rain?'final':'victory',f.x,f.y,{force:true});}if(state===1&&juice?.kind!=='defeat')juiceStart('defeat',f.x,f.y,{force:true})}}}acc-=1/120}musicTick();draw();requestAnimationFrame(frame)}requestAnimationFrame(frame);
+restartRun();if(boot.previewKind)demoJuice(boot.previewKind);else if(!directBoot)mapOpen();let last=performance.now(),acc=0;function frame(now){if(window.__frogRun!==runToken)return;acc+=Math.min((now-last)/1000,.08);last=now;while(acc>=1/120){if(uiMode==='stages')mapStep(1/120);else if(!editing&&uiMode==='game'){juiceUpdate(1/120);if(juiceDemo){clock+=1/120;}else{if(!state&&!['stage','checkpoint','bossIntro','transition','bossDeath'].includes(juice?.kind))elapsed+=1/120;let speed=juiceTimeScale();if(speed>0){if(juice?.kind==='bossDeath')updateBoss(speed/120);else step(speed/120)}if(state!==lastState&&!(state===2&&juice?.kind==='bossDeath')){lastState=state;if(state===2){recordClear();if(!launchArena){saveBlue(checkpointKey,null);markWorldComplete()}juiceStart(rain?'final':'victory',f.x,f.y,{force:true});}if(state===1&&juice?.kind!=='defeat')juiceStart('defeat',f.x,f.y,{force:true})}}}acc-=1/120}musicTick();draw();requestAnimationFrame(frame)}requestAnimationFrame(frame);
 })();
 </script></body></html>
 
