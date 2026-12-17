@@ -1,4 +1,4 @@
-# BLUE LAKE TALES — Godot 1.0 RC
+# BLUE LAKE TALES — Godot 1.0.1
 Projeto nativo em Godot 4.x, com o conteúdo aprovado do protótipo HTML. O projeto principal usa GDScript, CanvasItem, recursos de textura e áudio da Godot. Não precisa do navegador ou de um WebView.
 
 ## Jogar
@@ -6,7 +6,7 @@ Importe `project.godot` na Godot. F5 abre `Main.tscn`, a versão de teste com in
 - A/D ou setas: mover. Espaço/Z/W/seta para cima: pular e pular novamente no ar.
 - X/J/K: língua. Cinco insetos carregam veneno; tocar um predador/boss consome a carga.
 - S/baixo: mergulhar. M: música. F: tela cheia. Esc: pausa.
-- Mobile: controles na tela, em orientação paisagem.
+- Mobile: cinco controles pixelados iguais ao HTML aprovado, sempre visíveis durante a jogabilidade. A seta para baixo fica discreta em terra e ganha destaque na água. Pausa, música e tela cheia ficam no centro inferior, sem cobrir a HUD. Preferir orientação paisagem.
 - No mapa selecione qualquer fase para testar. Os checks registram a conclusão. Placar local por fase: tempo, insetos e inimigos derrotados, incluindo boss.
 
 ## Desenvolvimento
@@ -19,6 +19,6 @@ Cinco percursos de três trechos, cinco arenas, 3 pontos de vida; velocidades do
 ## Validação
 `godot --headless --editor --import --quit`
 `godot --headless -- --qa`
-Teste automatizado: todos os cinco percursos com colisão e salto (invulnerabilidade apenas nessa verificação geométrica), captura de insetos, recarga e consumo do veneno em todas as arenas, conclusão dos chefes e retorno ao mapa. Executado na Godot 4.8. Não substitui playtest humano nem teste de desempenho em Android. A migração preserva os atlas e o layout de fases; comportamentos e efeitos foram reimplementados em GDScript, então não se afirma equivalência visual/quadro a quadro.
+Teste automatizado: cinco botões e áreas de toque, comandos simultâneos, pausa, todos os cinco percursos com colisão e salto (invulnerabilidade apenas nessa verificação geométrica), captura de insetos, recarga e consumo do veneno em todas as arenas, conclusão dos chefes e retorno ao mapa. Executado na Godot 4.8. Não substitui playtest humano nem teste de desempenho em Android. A migração preserva os atlas e o layout de fases; comportamentos e efeitos foram reimplementados em GDScript, então não se afirma equivalência visual/quadro a quadro.
 
 O preset Web usa exportação de thread única. Instale os templates da versão da Godot utilizada antes de exportar executáveis ou Web.
