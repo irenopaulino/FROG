@@ -1,4 +1,4 @@
-<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no"><title>FROG — Bosses V6 · Seleção direta</title><style>*{box-sizing:border-box}html,body{margin:0;background:#263b35;color:#f3e9bf;width:100%;height:100%;overflow:hidden;font:14px system-ui;touch-action:none}main{width:100%;height:100%;display:grid;place-items:center}#full{position:fixed;z-index:3;right:max(8px,env(safe-area-inset-right));top:max(8px,env(safe-area-inset-top));width:40px;height:38px;border:1px solid #96ae59;border-radius:9px;background:#263b35e8;color:#f3e9bf;font-size:24px;cursor:pointer;touch-action:manipulation}#stage{position:fixed;right:calc(max(8px,env(safe-area-inset-right)) + 47px);top:max(8px,env(safe-area-inset-top));height:38px;padding:0 11px;background:#263b35ed;color:#fff1c5;border:1px solid #96ae59;border-radius:8px;font:bold 13px monospace;cursor:pointer}#full:active{transform:scale(.9)}:fullscreen{background:#263b35}canvas{width:min(100vw,177.777vh);height:min(56.25vw,100vh);display:block;touch-action:none;image-rendering:pixelated;image-rendering:crisp-edges}
+<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no"><title>FROG — Bosses V7 · Seleção direta</title><style>*{box-sizing:border-box}html,body{margin:0;background:#263b35;color:#f3e9bf;width:100%;height:100%;overflow:hidden;font:14px system-ui;touch-action:none}main{width:100%;height:100%;display:grid;place-items:center}#full{position:fixed;z-index:3;right:max(8px,env(safe-area-inset-right));top:max(8px,env(safe-area-inset-top));width:40px;height:38px;border:1px solid #96ae59;border-radius:9px;background:#263b35e8;color:#f3e9bf;font-size:24px;cursor:pointer;touch-action:manipulation}#stage{position:fixed;right:calc(max(8px,env(safe-area-inset-right)) + 47px);top:max(8px,env(safe-area-inset-top));height:38px;padding:0 11px;background:#263b35ed;color:#fff1c5;border:1px solid #96ae59;border-radius:8px;font:bold 13px monospace;cursor:pointer}#full:active{transform:scale(.9)}:fullscreen{background:#263b35}canvas{width:min(100vw,177.777vh);height:min(56.25vw,100vh);display:block;touch-action:none;image-rendering:pixelated;image-rendering:crisp-edges}
 #rotate{display:none;position:fixed;bottom:8px;left:0;right:0;text-align:center;pointer-events:none;font-size:12px}@media(orientation:portrait) and (pointer:coarse){#rotate{display:block}}</style></head><body><main><canvas id="c" width="960" height="540" aria-label="Frog, jogo de plataforma"></canvas></main><button id="stage" type="button"></button><button id="full" title="Tela cheia" aria-label="Tela cheia">⛶</button><div id="rotate">Gire o celular para jogar em tela cheia.</div><style>
 #controls,#panel{position:fixed;z-index:4;display:flex;gap:4px;align-items:center;font:12px monospace}
 #controls{right:172px;top:8px}
@@ -1116,8 +1116,10 @@ ooossssgssssggggoooooooo...........
 function drawCrawler(e,x,y){
  let rat=e.k==='rat',run=rat||e.s===0||e.s===2,phase=run?Math.floor(clock*(rat?13:e.s===2?21:7))%2:0;
  g.save();g.translate(x,y);g.scale(e.dir,1);
- let dy=rat?6:5;
- for(let a of [-8,6]){let k=((a<0)!==!!phase)?2:-2;line(g,a,dy-4,a+k,dy-1,PA.ink);B(a+k-1,dy-1,4,1,rat?PA.rose:PA.leaf)}
+ for(const a of [-8,4]){
+  const step=((a<0)!==!!phase)?2:-2;
+  smallLeg(a,0,a+step,rat?5:4,rat?'#746876':'#70855e',rat?PA.rose:'#adb361')
+ }
  let z=rat?-1:1;
  for(let j=0;j<(rat?16:19);j++){let v=Math.round(Math.sin(j*.32+clock*5)*1.6);B(-10-j,z+v,2,rat?2:Math.max(1,5-(j>>2)),PA.ink);if(rat||j<15)B(-10-j,z+v,2,1,rat?PA.rose:PA.green)}
  stamp(g,rat?ratArt:lizArt,rat?-15:-16,rat?-6:-5+(e.s===1?1:0));
@@ -1309,7 +1311,8 @@ function beast(e,x,y){
  stamp(g,viper,5,-7-lift);if(e.s===1){B(19,-3-lift,5,1,lunar.p);txt('!',10,-20,10,lunar.a,'center')}
  }else{
  let stride=Math.round(Math.sin(clock*16)*2);
- stamp(g,tailRing,-28,-7+Math.sign(stride));for(let a of [-7,9]){let k=a<0?stride:-stride;B(a+k,4,4,5,PA.ink);B(a+k,8,6,2,lunar.d)}
+ stamp(g,tailRing,-28,-7+Math.sign(stride));
+ for(const a of [-7,6])smallLeg(a,2,a+(a<0?stride:-stride),9,lunar.s,lunar.d);
  stamp(g,bandit,-16,-8)
  }g.restore()
 }
@@ -1589,7 +1592,11 @@ function springEnemy(e,x,y){
  return}
  g.save();g.translate(x,y);g.scale(e.dir,1);
  if(e.k==='wasp'){let wing=gauze[[0,1,2,1][Math.floor(clock*32)%4]];stamp(g,wing,-11,-2-wing.height);stamp(g,hornet,-13,-6);if(e.s===1){B(-2,-23,5,10,PA.ink);B(-1,-22,3,5,'#ffcb48');B(-1,-16,3,2,'#ffcb48')}}
- else{for(let i=0;i<3;i++){let a=i*6-9;line(g,a,2,a+Math.round(Math.sin(clock*16+i*3)*3),6,PA.ink)}stamp(g,beetle,-12,-6);if(e.s===1)txt('!',0,-9,12,PA.ink,'center')}
+ else{for(let i=0;i<3;i++){
+  let a=i*6-9,end=a+Math.round(Math.sin(clock*16+i*3)*2);
+  linkPixels(g,a,1,end,5,2,PA.ink);B(end-1,5,3,2,PA.ink)
+ }
+stamp(g,beetle,-12,-6);if(e.s===1)txt('!',0,-9,12,PA.ink,'center')}
  g.restore()
 }
 
@@ -1672,7 +1679,11 @@ function riverEnemy(e,x,y){
  if(e.s===1){let h=e.k==='pike'?235:y-17;B(x-3,h-8,7,10,PA.ink);txt('!',x,h,9,'#ffd375','center')}
  if(e.k==='crow'){let high=e.s!==2&&Math.sin(clock*13)>-.24;
  stamp(g,rook,x-12,y-5,e.dir);stamp(g,flight[high?0:1],x-(e.dir>0?14:1),y-(high?11:2),e.dir)}
- else if(e.k==='crab'){for(let i=-1;i<=1;i+=2)line(g,x+i*6,y+3,x+i*(10+Math.round(2*Math.sin(clock*19))),y+7,PA.ink);stamp(g,pinch,x-13,y-5-(e.s===1?2:0))}
+ else if(e.k==='crab'){for(let i of [-1,1]){
+  const foot=x+i*(10+Math.round(2*Math.sin(clock*19)));
+  linkPixels(g,x+i*6,y+1,foot,y+6,2,riverInk.o);B(foot-1,y+6,3,2,riverInk.o)
+ }
+stamp(g,pinch,x-13,y-5-(e.s===1?2:0))}
  else{stamp(g,snap,x-11,y-6,e.t<.47?1:-1);if(e.s===1)for(let j=0;j<5;j++)B(x-10+j*4,248-Math.abs(Math.round(Math.sin(clock*12+j)*4)),3,1,'#dbffef')}
 }
 function stormBank(c,w,l){
@@ -1899,32 +1910,73 @@ oeejrrr rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrroeeeeeoo..
 .......ooooo.....ommmmmmmmmmmmmmmmmmmoo..........
 ...................oooooooooooooooooo...........
 `.replace(/ +/g,''),{...pal,p:PA.ink});
-const foxLegs=[
- rows('raposa patas A',`orr..orr
-oroo.oro
-omoo.orm
-.om..om.
-.omo.omo
-.ooo.ooo`),
- rows('raposa patas B',`orr..orr
-.oroooro
-..omom..
-...omo..
-..om.oo.
-..oo....`),
- rows('raposa patas C',`orr..orr
-oroo.oro
-omo..oro
-omo...om
-omo...om
-ooo...oo`),
- rows('raposa patas D',`orr..orr
-.oroooro
-..om..om
-..om...o
-..omo..m
-..ooo.oo`)
-];
+// Pixel-art limbs overlap their sockets. Coordinates are local to each animal.
+function linkPixels(ctx,x,y,u,v,width,color){
+ const n=Math.max(Math.abs(u-x),Math.abs(v-y),1),r=width>>1;
+ for(let i=0;i<=n;i++)box(ctx,x+(u-x)*i/n-r,y+(v-y)*i/n-r,width,width,color)
+}
+function smallLeg(x,y,foot,sole,color,tip,wide=3){
+ linkPixels(g,x,y,foot,sole-1,wide,PA.ink);
+ if(wide>2)linkPixels(g,x,y,foot,sole-1,wide-2,color);
+ B(foot-1,sole-1,wide+1,2,PA.ink);
+ B(foot,sole-1,wide-1,1,tip)
+}
+const ratFur={o:PA.ink,d:'#503e54',m:'#796074',h:'#a77e83',r:'#d98e87',s:'#a55768',t:'#ffbc99'};
+const thigh=rows('Rato • coxa',`
+....hhhhmm....
+..hhmmmmmmm...
+.hmmmmmmmmmm..
+.mmmmmmmmmmmm.
+mmmmmmmmmmmmmo
+mmmmmmmmmmmmmo
+dmmmmmmmmmmmmd
+odmmmmmmmmmmd.
+.odmmmmmmmmd..
+..odmmmmmmd...
+...odmmmmd....
+....odmmd.....`,ratFur);
+const hindPaw=rows('Rato • pé traseiro',`
+.oddmo.......
+.odmmroo.....
+odhhrrrrooo..
+osrrrstrrsto.
+.ooooooooooo.`,ratFur);
+const forePaw=rows('Rato • mão',`
+.odmmo.....
+.odmhroo...
+.ohrrhrroo.
+.osrsrrtsto
+..ooooooooo`,ratFur);
+const darkFur={'#d98e87':'#a55768','#ffbc99':'#d98e87','#a77e83':'#796074','#796074':'#503e54'};
+const ratParts=[thigh,hindPaw,forePaw,recolor(hindPaw,darkFur),recolor(forePaw,darkFur)];
+const hurtParts=ratParts.map(im=>recolor(im,{'#796074':'#8b4587','#503e54':'#6a2d79','#a77e83':'#b15b9a','#d98e87':'#da669d','#a55768':'#af3f8a','#ffbc99':'#f987b4'}));
+function ratStride(b){
+ const dead=b.phase==='dead',run=['patrol','dive','return'].includes(b.phase);
+ const parts=dead||b.flash>0?hurtParts:ratParts;
+ const t=run?clock*(b.phase==='dive'?23:15):0;
+ const bend=dead?4:b.phase==='aim'?2:0;
+ function leg(rear,far){
+  const phase=t+(rear===far?0:Math.PI);
+  const swing=run?Math.round(-5*Math.cos(phase)):0;
+  const lift=run?Math.max(0,Math.round(4*Math.sin(phase))):0;
+  const x=(rear?-15:9)+(far?(rear?7:5):0),foot=x+swing+(rear?-3:0),sole=24-lift-(far?2:0);
+  const knee=x+(rear?2:-2)+Math.round(swing*.45),ky=14+Math.min(2,bend)-Math.round(lift*.65);
+  const fur=far?'#503e54':b.flash>0||dead?'#8b4587':'#796074';
+  for(const edge of [true,false]){
+   const col=edge?PA.ink:fur;
+   linkPixels(g,x,9+bend,knee,ky,edge?7:5,col);
+   linkPixels(g,knee,ky,foot,sole-3,edge?5:3,col)
+  }
+  stamp(g,parts[(rear?1:2)+(far?2:0)],foot-3,sole-4);
+  if(!far&&rear)stamp(g,parts[0],x-7,4+bend);
+  if(!far&&!rear){B(x-3,6+bend,7,5,fur);B(x-4,8+bend,3,4,fur)}
+ }
+ for(let j=0;j<28;j++){let yy=9+bend+Math.round(Math.sin(j*.15+clock*3)*5);B(-21-j,yy,2,5-(j>>3),PA.ink);B(-21-j,yy+1,2,1,'#c69590')}
+ leg(true,true);leg(false,true);
+ giantStamp(giantRat,-30,-17+bend);
+ leg(true,false);leg(false,false)
+}
+
 const eagleBody=rows('ave – corpo',`
 .......................oooo......
 .....................ooeeeeoo....
@@ -2123,7 +2175,16 @@ function waterArt(x,y,w,h,id){
  }
  stamp(g,reed1,x-18,y-reed1.height-(id?6:1));stamp(g,reed2,x+w-5,y-reed2.height-1,-1);
 }
-function drawFox(e,x,y){let a=Math.floor(clock*(Math.abs(f.x-e.x)<265?12:5))%4;g.save();g.translate(x,y);g.scale(e.dir,1);stamp(g,foxLegs[a],-8,6);stamp(g,foxLegs[(a+2)%4],10,6);stamp(g,fox,-25,-11);g.restore()}
+function drawFox(e,x,y){
+ const t=clock*(Math.abs(f.x-e.x)<265?19:10);
+ g.save();g.translate(x,y);g.scale(e.dir,1);
+ for(const far of [true,false])for(const rear of [true,false]){
+  const a=(rear?-5:7)+(far?3:0),phase=t+(far===rear?0:Math.PI);
+  const foot=a+Math.round(-3*Math.cos(phase)),sole=11-(far?1:0)-Math.round(2*Math.max(0,Math.sin(phase)));
+  smallLeg(a,1,foot,sole,far?PA.wine:PA.rust,PA.wine)
+ }
+ stamp(g,fox,-25,-11);g.restore()
+}
 function drawBird(e,x,y){let a=e.s===2?1:Math.floor(clock*8)%3;g.save();g.translate(x,y);g.scale(e.dir,1);stamp(g,wings[a],-20,[-15,-4,0][a]);stamp(g,e.k==='eagle'?eagleBody:hawkBody,-14,-7);stamp(g,wings[a],-11,[-11,-2,2][a]);g.restore()}
 function line(c,x,y,X,Y,col){x=Math.round(x);y=Math.round(y);X=Math.round(X);Y=Math.round(Y);let dx=Math.abs(X-x),dy=-Math.abs(Y-y),sx=x<X?1:-1,sy=y<Y?1:-1,err=dx+dy;for(;;){box(c,x,y,1,1,col);if(x===X&&y===Y)break;let z=2*err;if(z>=dy){err+=dy;x+=sx}if(z<=dx){err+=dx;y+=sy}}}
 function drawVenomMeter(x,y,pose){
@@ -2341,32 +2402,46 @@ function eagleRig(src){
    c.fillStyle='#2c2337';c.fillRect(48-span,37+y,2*span+1,1);
    c.fillStyle=y<2?'#895443':'#674346';c.fillRect(49-span,37+y,2*span-1,1)
   }
+  // A short overlapping shank remains inside the belly as the toes pivot.
+  for(const x of [51,60]){
+   linkPixels(c,x,56,x-Math.round(tuck*5),63-Math.round(Math.abs(tuck)*5),5,'#2c2337');
+   linkPixels(c,x,56,x-Math.round(tuck*5),63-Math.round(Math.abs(tuck)*5),3,x===51?'#f9b748':'#dc813a')
+  }
   joint(c,claws,54,60,tuck,-tuck*5,-Math.abs(tuck)*5);
   c.drawImage(chest,0,0);
   joint(c,wing,57,34,a);
  })
 }
 function beetleRig(src){
- // Rear, middle and front pairs. The two tripods exchange support.
- function limb(x,y){
-  if(x<20&&y>=43)return x<(y>=50?9:12)?0:1;
-  if(x>=30&&x<58&&y>=48)return x<44?2:3;
-  if(x>=60&&y>=48)return x<(y===48?69:y<52?71:76)?4:5;
-  return -1
- }
- const shell=cutPart(src,(x,y)=>limb(x,y)<0);
- const legs=[9,17,39,47,65,73].map((x,i)=>[cutPart(src,(u,v)=>limb(u,v)===i),x,i<2?42:47]);
+ // Keep the original upper joints and mandibles. Replace the six loose tips.
+ const shell=cutPart(src,(x,y)=>y<43||(x>=20&&x<30&&y<48)||(x>=30&&x<58&&y<47)||(x>=58&&y<47));
+ const roots=[[8,40,-6],[16,41,-5],[39,44,-3],[47,43,7],[65,44,7],[73,43,10]];
  return poseCache((c,step,fold,drop,pitch)=>{
   c.translate(0,drop);c.rotate(pitch);c.translate(-43,-34);
   for(let i of [1,3,5,0,2,4]){
-   let [leg,x,y]=legs[i],t=step+(i===0||i===3||i===4?0:Math.PI);
-   let lift=step<0?0:Math.max(0,Math.sin(t))*3;
-   const angle=(step<0?0:Math.cos(t)*.32)+fold*(i<2?.5:-.52);
-   joint(c,leg,x,y,angle,0,-lift-fold*3)
+   let [x,y,span]=roots[i],far=i%2,side=Math.sign(span);
+   let t=step+(i===0||i===3||i===4?0:Math.PI);
+   const advance=step<0?0:Math.round(-3*Math.cos(t));
+   const lift=step<0?0:Math.round(Math.max(0,Math.sin(t))*4);
+   const foot=x+span+advance,sole=58-far-lift-drop-Math.round(fold*5);
+   const knee=x+Math.round(span*.10+advance*.45),ky=Math.min(sole-3,50-Math.round(fold*3+lift*.6));
+   for(let edge of [true,false]){
+    const col=edge?'#2c2337':far?'#393351':'#58497b';
+    linkPixels(c,x,y,knee,ky,edge?6:4,col);
+    linkPixels(c,knee,ky,foot,sole-2,edge?4:2,col)
+   }
+   if(!far){
+    box(c,knee-3,ky-2,6,4,"#2c2337");box(c,knee-2,ky-2,4,3,"#58497b");
+    box(c,knee-2,ky-2,3,1,"#8974ab");
+    linkPixels(c,knee,ky+1,foot,sole-2,2,"#58497b")
+   }
+   box(c,foot-2,sole-2,5,3,'#2c2337');box(c,foot+(side<0?-4:2),sole-1,3,2,'#2c2337');
+   box(c,foot-1,sole-2,3,1,far?'#393351':'#58497b')
   }
   c.drawImage(shell,0,0)
  })
 }
+
 const drawRaptor=eagleRig(approvedEagle),drawScarab=beetleRig(approvedBeetle);
 function animateRaptor(){
  const p=boss.phase,i=Math.floor(clock*24)%12,t=i*Math.PI/6;
@@ -2611,17 +2686,7 @@ function bossArenaArt(){
  let dead=boss.phase==='dead',moving=boss.phase==='dive'||boss.phase==='patrol';
  g.save();g.translate(x,y);g.scale(boss.dir,1);
  if(k==='rat'){
-  let t=moving?clock*17:0;
-  for(let j=0;j<28;j++){let yy=9+Math.round(Math.sin(j*.15+clock*3)*5);B(-21-j,yy,2,5-(j>>3),PA.ink);B(-21-j,yy+1,2,1,'#c69590')}
-  function paw(x,p,back){
-   let lift=moving?Math.max(0,Math.round(Math.sin(p)*5)):0,xx=x+(moving?Math.round(Math.cos(p)*4):0),yy=21-lift-(back?2:0);
-   for(let i=0;i<=yy-7;i++){let cx=Math.round(x+(xx-x)*i/(yy-7));B(cx-3,7+i,7,1,PA.ink);B(cx-2,7+i,5,1,back?'#58465b':'#847081')}
-   pixelOval(xx+3,yy,6,3,PA.ink);pixelOval(xx+3,yy,5,2,back?'#9d7477':'#d19a91');B(xx+5,yy+1,1,2,'#805666')
-  }
-  paw(-10,t+3.14,true);paw(12,t,true);
-  giantStamp(giantRat,-30,dead?-9:-17);
-  paw(-15,t,false);paw(7,t+3.14,false);
-  B(-18,10,8,3,hit?'#ac6087':'#796074');B(-17,13,5,2,'#796074')
+  ratStride(boss);
  }else if(k==='snake'){
   let lift=aim?12:dead?-10:0;
   let pts=[];
