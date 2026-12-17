@@ -1497,10 +1497,7 @@ func draw_map():
 	arrow(Vector2(291,251),1,GOLD if map_target<4 else Color("#788b83"))
 	line_label("%02d/05"%(map_target+1),Vector2(240,257),10,CREAM,1)
 	button(Rect2(398,240,75,23),"PLAY",true)
-	if map_depart>0:
-		draw_gate(1-clampf(map_depart/.48,0,1))
-		if map_depart>.18:
-			draw_journey(Vector2(240,124),map_current,false,1.06)
+	if map_depart>0: draw_gate(1-clampf(map_depart/.48,0,1))
 
 func draw_pause():
 	draw_rect(Rect2(Vector2.ZERO,SIZE),Color(0,0,0,.47))
@@ -1628,8 +1625,8 @@ func draw_effect():
 	var fade:=clampf(1-t/d,0,1)
 	match effect:
 		"stage":
-			draw_gate(t/.95)
-			var q:=clampf((t-.48)/.25,0,1)*clampf((d-t)/.32,0,1)
+			draw_gate(t/1.54)
+			var q:=clampf((t-1.02)/.35,0,1)*clampf((d-t)/.4,0,1)
 			if q>0:
 				draw_rect(Rect2(0,0,480,56),Color(ui_color("ink"),.80*q))
 				ui_icon("leaf",Vector2(22,27),2,Color(ui_color("leaf"),q))
