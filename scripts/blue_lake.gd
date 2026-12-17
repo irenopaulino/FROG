@@ -15,6 +15,12 @@ const RED = Color("#dc7565")
 const ACCENTS = [Color("#d8df8e"),Color("#a8d5cf"),Color("#d9df8e"),Color("#f0b7c3"),Color("#b7d2da")]
 const NAMES = ["GOLDEN WOODS","MARSH","FIREFLY VALLEY","SPRING GARDEN","RAIN BRIDGE"]
 const BOSS_NAMES = ["GIANT EAGLE","GIANT RAT","GIANT VIPER","GIANT BEETLE","GIANT HERON"]
+# Extracted from BLUE_LAKE_TALES.html (approved iconography/HUD, no replacement artwork).
+const UI_GLYPHS = {"A":[14,17,17,31,17,17,17],"B":[30,17,17,30,17,17,30],"C":[15,16,16,16,16,16,15],"D":[30,17,17,17,17,17,30],"E":[31,16,16,30,16,16,31],"F":[31,16,16,30,16,16,16],"G":[14,17,16,23,17,17,15],"H":[17,17,17,31,17,17,17],"I":[14,4,4,4,4,4,14],"J":[7,2,2,2,18,18,12],"K":[17,18,20,24,20,18,17],"L":[16,16,16,16,16,16,31],"M":[17,27,21,21,17,17,17],"N":[17,25,21,19,17,17,17],"O":[14,17,17,17,17,17,14],"P":[30,17,17,30,16,16,16],"Q":[14,17,17,17,21,18,13],"R":[30,17,17,30,20,18,17],"S":[15,16,16,14,1,1,30],"T":[31,4,4,4,4,4,4],"U":[17,17,17,17,17,17,14],"V":[17,17,17,17,17,10,4],"W":[17,17,17,21,21,27,17],"X":[17,17,10,4,10,17,17],"Y":[17,17,10,4,4,4,4],"Z":[31,1,2,4,8,16,31],"0":[14,17,19,21,25,17,14],"1":[4,12,4,4,4,4,14],"2":[14,17,1,2,4,8,31],"3":[30,1,1,14,1,1,30],"4":[2,6,10,18,31,2,2],"5":[31,16,16,30,1,1,30],"6":[14,16,16,30,17,17,14],"7":[31,1,2,4,8,8,8],"8":[14,17,17,14,17,17,14],"9":[14,17,17,15,1,1,14],"/":[1,1,2,4,8,16,16],"-":[0,0,0,31,0,0,0],":":[0,4,4,0,4,4,0],".":[0,0,0,0,0,6,6],"!":[4,4,4,4,4,0,4],"?":[14,17,1,2,4,0,4],"×":[0,0,17,10,4,10,17],"·":[0,0,0,4,0,0,0],"‹":[2,4,8,16,8,4,2],"›":[8,4,2,1,2,4,8],"↓":[4,4,4,4,21,14,4],"%":[25,26,2,4,8,11,19],"+":[0,4,4,31,4,4,0]}
+const UI_ICONS = {"heart":[".##...##.","####.####","#########","#########",".#######.","..#####..","...###...","....#...."],"venom":["....#....","...###...","...###...","..#####..",".#######.","##.##.###","###..####",".#######.","..#####..","...###..."],"skull":["..#####..",".#######.","#########","##..#..##","##..#..##","#########",".###.###.","..#####..","..#.#.#.."],"check":[".......##","......###",".....###.","##..###..","######...",".####....","..##....."],"cross":["##.....##","###...###",".###.###.","..#####..","...###...","..#####..",".###.###.","###...###","##.....##"],"arrow":["....#....","....##...","....###..","########.","#########","########.","....###..","....##...","....#...."],"bolt":["....###..","...###...","..###....",".######..","..####...","...###...","..###....",".##......",".#......."],"danger":["....#....","...###...","...#.#...","..##.##..","..#...#..",".##.#.##.",".##...##.","#########"],"star":["....#....","...###...","...###...","#########",".#######.","..#####..","..##.##..","..#...#.."],"eagle":["#.........#","##.......##","###.....###",".###...###.","..#######..","...#####...","....###....",".....####..","....###....","...##.##..."],"rat":["..##.##....","..#####....",".#######...","..######...","...#######.","..#########","..#########","..#######..","...##..##..","..##.....##"],"snake":[".....####..","....######.","....##.###.","....######.",".....###...","......##...",".#####.##..","#########..","##.......##",".#########."],"beetle":["..#.....#..","...#...#...","...#####...","..#######..",".###.#.###.","###..#..###","..########.","###..#..###","..#######..",".##..#..##."],"heron":[".....####..","....######.","...########",".....##....","....##.....","...##......","..###......",".######....","########...","..#..#.....","..#..#....."],"frog":[".##.....##.","####...####","###########","###.###.###","###########",".#########.","...#####...","..##...##.."],"leaf":[".......###.",".....#####.","...#######.","..#######..",".#######...","#######....","######.....","..####.....",".##........","##........."]}
+const UI_PALETTES = [{"ink":"#2c2337","deep":"#3c374e","shadow":"#394d56","green":"#60845b","leaf":"#aaba54","lit":"#e6d677","cream":"#fff1c5","honey":"#ffc766","rusLit":"#f99946","rose":"#e57863","muted":"#a5b083"},{"ink":"#252631","deep":"#353943","shadow":"#3f5054","green":"#63776b","leaf":"#98a47f","lit":"#c9ca9d","cream":"#f8eed1","honey":"#ecc17d","rusLit":"#d68e60","rose":"#c77870","muted":"#a5b083"},{"ink":"#10132b","deep":"#202141","shadow":"#173250","green":"#246263","leaf":"#569778","lit":"#98d3a1","cream":"#fff1c5","honey":"#ffce69","rusLit":"#f99946","rose":"#e57863","muted":"#a5b083"},{"ink":"#322739","deep":"#3c374e","shadow":"#394d56","green":"#4d884c","leaf":"#9bc94f","lit":"#e0e875","cream":"#fff1c5","honey":"#ffc766","rusLit":"#f99946","rose":"#e57863","muted":"#a5b083"},{"ink":"#2c2337","deep":"#3c374e","shadow":"#394d56","green":"#60845b","leaf":"#aaba54","lit":"#e6d677","cream":"#fff1c5","honey":"#ffc766","rusLit":"#f99946","rose":"#e57863","muted":"#a5b083"}]
+const UI_POISON_BLUE = Color("#b2e6ed")
+const UI_POISON_PINK = Color("#ef83b2")
 const SPEEDS = [1.0,1.065,1.135,1.22,1.34]
 const RESPAWN = [1.65,1.8,1.95,2.12,2.30]
 const INVINCIBLE = [1.65,1.5,1.4,1.25,1.1]
@@ -84,7 +90,6 @@ var effect_t := 0.0
 var effect_pos := Vector2.ZERO
 var rng := RandomNumberGenerator.new()
 var touch_points := {}
-var mobile := false
 var arena_start := 0.0
 var arena_end := 0.0
 var arena_active := false
@@ -124,7 +129,6 @@ func _ready():
 	completed = config.get_value("progress","completed",[])
 	music_enabled = config.get_value("audio","music",true)
 	sound_enabled = config.get_value("audio","sound",true)
-	mobile = DisplayServer.is_touchscreen_available()
 	music_player = AudioStreamPlayer.new()
 	music_player.volume_db = -10.0
 	add_child(music_player)
@@ -888,11 +892,17 @@ func axis() -> float:
 	var left:=Input.is_physical_key_pressed(KEY_LEFT) or Input.is_physical_key_pressed(KEY_A) or touch_action("left")
 	return float(int(right)-int(left))
 
-const PADS = [[30,"left"],[82,"right"],[134,"down"],[394,"lick"],[450,"jump"]]
+# Exact positions from the approved mobile controls.
+const PADS = [[32,"left"],[88,"right"],[144,"down"],[372,"lick"],[440,"jump"]]
+const GAME_PAUSE = Rect2(188,229,26,23)
+const GAME_MUSIC = Rect2(227,229,26,23)
+const GAME_FULL = Rect2(266,229,26,23)
+const MENU_MUSIC = Rect2(420,4,26,23)
+const MENU_FULL = Rect2(450,4,26,23)
 func control_at(p: Vector2) -> String:
-	if p.y<207 or p.y>267: return ""
+	if p.y<205 or p.y>261: return ""
 	for pad in PADS:
-		if absf(p.x-float(pad[0]))<=25: return pad[1]
+		if absf(p.x-float(pad[0]))<=27: return pad[1]
 	return ""
 
 func touch_action(name: String) -> bool:
@@ -948,7 +958,6 @@ func _input(event):
 		if k in [KEY_SPACE,KEY_Z,KEY_W,KEY_UP]: jump_request=true
 		elif k in [KEY_X,KEY_J,KEY_K]: lick_request=true
 	if event is InputEventScreenTouch:
-		mobile=true
 		if event.pressed: click(event.position,event.index)
 		else: touch_points.erase(event.index)
 	elif event is InputEventScreenDrag:
@@ -964,10 +973,12 @@ func result_primary():
 	else: load_stage(stage,boss_only)
 
 func click(p: Vector2,index: int):
-	if Rect2(450,4,26,23).has_point(p):
+	var in_game:=mode in ["game","pause"]
+	if in_game and locked(): return
+	if (GAME_FULL if in_game else MENU_FULL).has_point(p):
 		fullscreen()
 		return
-	if Rect2(420,4,26,23).has_point(p):
+	if (GAME_MUSIC if in_game else MENU_MUSIC).has_point(p):
 		toggle_music()
 		return
 	if mode=="menu":
@@ -989,7 +1000,8 @@ func click(p: Vector2,index: int):
 				else: map_go(i)
 				return
 	if mode=="pause":
-		if Rect2(160,155,160,20).has_point(p): pause_game()
+		if GAME_PAUSE.has_point(p): pause_game()
+		elif Rect2(160,155,160,20).has_point(p): pause_game()
 		elif Rect2(160,182,160,20).has_point(p): open_map(stage)
 		return
 	if mode in ["win","lose"]:
@@ -997,7 +1009,7 @@ func click(p: Vector2,index: int):
 		elif Rect2(160,182,160,20).has_point(p): mode="menu";update_music()
 		return
 	if mode!="game" or locked(): return
-	if Rect2(389,4,26,23).has_point(p): pause_game();return
+	if GAME_PAUSE.has_point(p): pause_game();return
 	touch_points[index]=p
 	var action:=control_at(p)
 	if action=="jump": jump_request=true
@@ -1035,39 +1047,107 @@ func line_label(value: Variant, at: Vector2, size: int=10, color:=CREAM, align:=
 	if display: draw_string(face_font,Vector2(roundf(x+1),roundf(at.y+2)),wording,HORIZONTAL_ALIGNMENT_LEFT,-1,size,INK)
 	draw_string(face_font,Vector2(roundf(x),roundf(at.y)),wording,HORIZONTAL_ALIGNMENT_LEFT,-1,size,color)
 
-func panel(r: Rect2, edge:=LIME, color:=DEEP):
-	draw_rect(Rect2(r.position+Vector2(2,2),r.size),Color("#171e28"))
-	draw_rect(r,color)
-	pixel(r.position,Vector2(r.size.x,1),edge)
-	pixel(r.position+Vector2(0,r.size.y-1),Vector2(r.size.x,1),Color("#151e29"))
+func ui_color(key: String) -> Color:
+	return Color(UI_PALETTES[stage][key])
+
+# Native equivalent of the approved HTML uiPanel: stepped corners, thin top/left
+# highlight and bottom/right lowlight. No drop shadow or invented border.
+func panel(r: Rect2, edge:=Color.TRANSPARENT, color:=Color.TRANSPARENT, alpha:=1.0):
+	var p:=r.position
+	var w:=r.size.x
+	var h:=r.size.y
+	var bg:=ui_color("ink") if color==Color.TRANSPARENT else color
+	var border:=ui_color("leaf") if edge==Color.TRANSPARENT else edge
+	var deep:=ui_color("deep")
+	# Preserve the original overlapping alpha layers, including the pad opacity.
+	pixel(p+Vector2(2,0),Vector2(w-4,h),Color(bg,alpha))
+	pixel(p+Vector2(0,2),Vector2(w,h-4),Color(bg,alpha))
+	pixel(p+Vector2(2,0),Vector2(w-4,1),Color(border,alpha))
+	pixel(p+Vector2(0,2),Vector2(1,h-4),Color(border,alpha))
+	pixel(p+Vector2(w-1,2),Vector2(1,h-4),Color(deep,alpha))
+	pixel(p+Vector2(2,h-1),Vector2(w-4,1),Color(deep,alpha))
+
+func ui_text(value: Variant, at: Vector2, size:=1, color:=Color.TRANSPARENT, align:=0):
+	var wording:=str(value).to_upper()
+	var col:=ui_color("cream") if color==Color.TRANSPARENT else color
+	var width:=0
+	for ch in wording: width+=(4 if ch==" " else 6)*size
+	width-=size
+	var x:=roundf(at.x-width*.5 if align==1 else at.x-width if align==2 else at.x)
+	var y:=roundf(at.y-7*size)
+	for ch in wording:
+		if UI_GLYPHS.has(ch):
+			for r in range(7):
+				for j in range(5):
+					if int(UI_GLYPHS[ch][r]) & (16>>j):
+						pixel(Vector2(x+j*size,y+r*size),Vector2(size,size),col)
+		x+=(4 if ch==" " else 6)*size
+
+func ui_icon(name: String, at: Vector2, size:=1, color:=Color.TRANSPARENT, shadow:=true):
+	if not UI_ICONS.has(name): return
+	var rows:Array=UI_ICONS[name]
+	var col:=ui_color("cream") if color==Color.TRANSPARENT else color
+	var origin:=(at-Vector2(rows[0].length(),rows.size())*size*.5).round()
+	if shadow:
+		for r in range(rows.size()):
+			for j in range(rows[r].length()):
+				if rows[r][j]=="#":
+					pixel(origin+Vector2(j*size-1,r*size-1),Vector2(size+2,size+2),ui_color("ink"))
+	for r in range(rows.size()):
+		for j in range(rows[r].length()):
+			if rows[r][j]=="#":
+				pixel(origin+Vector2(j*size,r*size),Vector2(size,size),col)
+
+func ui_disk(at: Vector2,r: int,col: Color):
+	for i in range(-r,r+1):
+		var w:=floori(sqrt(maxf(0,r*r-i*i)))
+		pixel(at+Vector2(-w,i),Vector2(w*2+1,1),col)
+
+func ui_bar(r: Rect2,progress: float,colors: Array):
+	pixel(r.position,r.size,ui_color("deep"))
+	var count:=roundi((r.size.x-2)*clampf(progress,0,1))
+	for i in range(count):
+		var j:=mini(colors.size()-1,floori(i/(r.size.x-2)*colors.size()))
+		pixel(r.position+Vector2(1+i,1),Vector2(1,r.size.y-2),colors[j])
+	if count>0: pixel(r.position+Vector2(1,1),Vector2(count,1),Color("#ffffff40"))
 
 func button(r: Rect2,text: String,primary:=false):
-	panel(r,LIME if primary else Color("#80956c"),GREEN if primary else INK)
-	line_label(text,r.get_center()+Vector2(0,4),10,CREAM,1)
+	panel(r,ui_color("lit") if primary else ui_color("leaf"))
+	if primary:
+		pixel(r.position+Vector2(2,2),r.size-Vector2(4,4),ui_color("green"))
+		pixel(r.position+Vector2(2,r.size.y-3),Vector2(r.size.x-4,1),ui_color("shadow"))
+	if not text.is_empty(): ui_text(text,r.get_center()+Vector2(0,3),1,Color.TRANSPARENT,1)
 
 func arrow(at: Vector2,direction:=1,col:=CREAM):
 	for j in range(7):
-		pixel(at+Vector2((j-3)*direction,-3+j*.5),Vector2(2,7-j),col)
-	pixel(at-Vector2(6,1),Vector2(9,3),col)
+		pixel(at+Vector2((j-3)*direction,-6+j),Vector2(2,13-j*2),col)
 
 func note_icon(at: Vector2):
-	pixel(at+Vector2(2,-7),Vector2(2,11),CREAM if music_enabled else RED)
-	pixel(at+Vector2(3,-7),Vector2(6,2),CREAM if music_enabled else RED)
-	pixel(at+Vector2(-3,2),Vector2(6,4),CREAM if music_enabled else RED)
-	if not music_enabled: draw_line(at-Vector2(7,-7),at+Vector2(8,-8),RED,2)
+	var col:=ui_color("cream") if music_enabled else ui_color("rusLit")
+	pixel(at+Vector2(2,-7),Vector2(2,11),col)
+	pixel(at+Vector2(3,-7),Vector2(6,2),col)
+	pixel(at+Vector2(-3,2),Vector2(6,4),col)
+	if not music_enabled: draw_line(at-Vector2(7,-7),at+Vector2(8,-8),ui_color("rusLit"),2)
 
 func top_buttons():
-	panel(Rect2(420,4,26,23),Color("#78906c"),INK)
-	note_icon(Vector2(432,15))
-	panel(Rect2(450,4,26,23),Color("#78906c"),INK)
+	# The approved HUD owns the upper right. Utility actions go in the empty
+	# bottom center during play so none of the three HUD panels can be covered.
+	var in_game:=mode in ["game","pause"]
+	if in_game and locked(): return
+	var music_rect:=GAME_MUSIC if in_game else MENU_MUSIC
+	var full_rect:=GAME_FULL if in_game else MENU_FULL
+	panel(music_rect,ui_color("leaf"),Color.TRANSPARENT,.85)
+	note_icon(music_rect.get_center().round())
+	panel(full_rect,ui_color("leaf"),Color.TRANSPARENT,.85)
 	for corner in [Vector2(-1,-1),Vector2(1,-1),Vector2(-1,1),Vector2(1,1)]:
-		var p: Vector2=Vector2(463,15)+corner*6
-		draw_line(p,p-Vector2(corner.x*4,0),CREAM,2)
-		draw_line(p,p-Vector2(0,corner.y*4),CREAM,2)
-	if mode=="game" or mode=="pause":
-		panel(Rect2(389,4,26,23),Color("#78906c"),INK)
-		pixel(Vector2(398,10),Vector2(3,11),CREAM)
-		pixel(Vector2(405,10),Vector2(3,11),CREAM)
+		var p: Vector2=full_rect.get_center().round()+corner*6
+		pixel(p-Vector2(3 if corner.x>0 else 0,0),Vector2(4,2),ui_color("cream"))
+		pixel(p-Vector2(0,3 if corner.y>0 else 0),Vector2(2,4),ui_color("cream"))
+	if in_game:
+		panel(GAME_PAUSE,ui_color("leaf"),Color.TRANSPARENT,.85)
+		var p:=GAME_PAUSE.get_center().round()
+		pixel(p-Vector2(4,5),Vector2(3,11),ui_color("cream"))
+		pixel(p+Vector2(2,-5),Vector2(3,11),ui_color("cream"))
 
 func _draw():
 	if campaign.is_empty() or art==null: return
@@ -1081,7 +1161,7 @@ func _draw():
 		else:
 			if not locked():
 				draw_hud()
-				if mobile: draw_pads()
+				draw_pads()
 			draw_effect()
 		if developer:
 			line_label("DEV  1-5 BOSS  F2 MAP  F3 RETRY  F4 ARENA  F5 VENOM",Vector2(7,267),8,CREAM)
@@ -1200,32 +1280,41 @@ func draw_boss():
 	atlas_stamp(art,data.art,name,p-Vector2(r.size.x*.5,170),Vector2.ONE,boss.dir<0,tint)
 
 func draw_hud():
-	panel(Rect2(7,7,102,27),Color("#78946d"),INK)
-	heart(Vector2(17,15),RED,1.0)
-	pixel(Vector2(26,11),Vector2(76,8),DEEP)
-	for i in range(int(74*hp/3)):
-		var tint:=RED.lerp(GOLD,float(i)/37) if i<37 else GOLD.lerp(LIME,float(i-37)/37)
-		pixel(Vector2(27+i,12),Vector2(1,6),tint)
-	center_stamp(art,data.art,"bug0",Vector2(17,27))
-	line_label("%02d/%d"%[score,data.world.fly_positions.size()],Vector2(29,31),9)
-	panel(Rect2(116,7,89,20),BLUE if poisonous() else Color("#829866"),INK)
+	# Same coordinates, original pixel symbols, biome palette and bars as the
+	# final approved HTML. Counters and charges use live Godot gameplay state.
+	panel(Rect2(7,7,102,27))
+	ui_icon("heart",Vector2(16,15),1,ui_color("rusLit"))
+	ui_bar(Rect2(25,11,78,8),hp/3.0,[Color("#db6e59"),Color("#e1b760"),Color("#b3cb68"),Color("#72b568")])
+	stage_stamp("bug0",Vector2(12,22))
+	ui_text("%02d/%d"%[score,data.world.fly_positions.size()],Vector2(29,31))
+	panel(Rect2(116,7,89,20),UI_POISON_BLUE if poisonous() else ui_color("leaf"))
+	ui_icon("venom",Vector2(126,16),1,UI_POISON_BLUE if poisonous() else ui_color("cream"))
 	for i in range(5):
-		pixel(Vector2(124+i*15,12),Vector2(12,9),PINK if i<venom else DEEP)
-		if i<venom: pixel(Vector2(124+i*15,12),Vector2(12,2),BLUE)
+		var p:=Vector2(137+i*13,12)
+		pixel(p,Vector2(10,9),UI_POISON_PINK if i<venom else ui_color("deep"))
+		if i<venom: pixel(p,Vector2(10,2),UI_POISON_BLUE)
+		else:
+			pixel(p+Vector2(1,1),Vector2(8,1),ui_color("shadow"))
+			pixel(p+Vector2(1,8),Vector2(8,1),ui_color("shadow"))
 	if arena_active:
 		var max_hp:=int(data.bossPlan.hp)
-		panel(Rect2(205,34,172,19),RED,INK)
-		var icon_width:=10
-		center_stamp(map_atlas,map_regions,"icon%d"%stage,Vector2(212+icon_width*.5,43),Vector2(.7,.7))
-		var seg:=int(142/max_hp)
+		var heron:=stage==4
+		var p:=Vector2(7,38) if heron else Vector2(159,32)
+		var w:=120 if heron else 162
+		panel(Rect2(p,Vector2(w,20)),ui_color("rusLit"))
+		ui_icon(str(data.bossPlan.kind),p+Vector2(12,10))
+		var seg:=floori((w-25)/float(max_hp))
 		for i in range(max_hp):
-			pixel(Vector2(227+i*seg,40),Vector2(seg-2,7),RED if i<max_hp-boss.hits else DEEP)
+			var at:=p+Vector2(23+i*seg,6)
+			pixel(at,Vector2(seg-2,8),ui_color("rusLit") if i<max_hp-boss.hits else ui_color("deep"))
+			if i<max_hp-boss.hits: pixel(at,Vector2(seg-2,1),ui_color("honey"))
 	else:
-		panel(Rect2(296,7,86,20),Color("#829866"),INK)
-		pixel(Vector2(301,21),Vector2(76,3),DEEP)
-		pixel(Vector2(301,21),Vector2(76*clampf(player.x/arena_start,0,1),3),LIME)
+		panel(Rect2(374,7,99,20))
 		for i in range(5):
-			draw_circle(Vector2(307+i*15,14),3,GOLD if i==stage else LIME if i in completed else DEEP)
+			var at:=Vector2(385+i*15,16)
+			ui_disk(at,5,ui_color("leaf") if i<stage else ui_color("honey") if i==stage else ui_color("deep"))
+			if i<stage: ui_icon("check",at,1,ui_color("ink"),false)
+		ui_bar(Rect2(380,23,86,3),clampf(player.x/arena_end,0,1),[ui_color("leaf")])
 
 func heart(at: Vector2,color: Color,scale: float):
 	var shape:=PackedVector2Array([Vector2(-6,-3),Vector2(-3,-6),Vector2(0,-3),Vector2(3,-6),Vector2(6,-3),Vector2(6,0),Vector2(0,6),Vector2(-6,0)])
@@ -1233,29 +1322,40 @@ func heart(at: Vector2,color: Color,scale: float):
 	draw_colored_polygon(shape,color)
 
 func draw_pads():
+	# Always visible in gameplay (Web/mobile touchscreen detection is unreliable).
+	# The actual hitboxes use PADS too, so the artwork and multi-touch agree.
 	for pad in PADS:
 		var x: float=pad[0]
-		var active:=touch_action(pad[1])
-		panel(Rect2(x-23,212,46,40),GOLD if active else Color("#829866"),Color(INK,.85))
-		match pad[1]:
-			"left": arrow(Vector2(x,233),-1)
-			"right": arrow(Vector2(x,233))
-			"down": draw_colored_polygon(PackedVector2Array([Vector2(x-6,229),Vector2(x+6,229),Vector2(x,238)]),CREAM)
-			"jump": draw_colored_polygon(PackedVector2Array([Vector2(x-7,236),Vector2(x+7,236),Vector2(x,226)]),CREAM)
+		var action: String=pad[1]
+		var enabled:=action!="down" or swimming
+		var active:=enabled and touch_action(action)
+		panel(Rect2(x-23,212,46,40),ui_color("lit") if active else ui_color("leaf"),Color.TRANSPARENT,1.0 if active else .72 if enabled else .45)
+		var col:=ui_color("lit") if active else ui_color("cream") if enabled else Color(ui_color("cream"),.45)
+		var y:=228
+		match action:
+			"left": arrow(Vector2(x,y),-1,col)
+			"right": arrow(Vector2(x,y),1,col)
+			"jump":
+				for i in range(6): pixel(Vector2(x-i,y-6+i),Vector2(2*i+1,1),col)
+				pixel(Vector2(x-2,y),Vector2(5,6),col)
+			"down":
+				pixel(Vector2(x-2,y-6),Vector2(5,6),col)
+				for i in range(6): pixel(Vector2(x-5+i,y+i),Vector2(11-i*2,1),col)
 			"lick":
-				pixel(Vector2(x-10,233),Vector2(7,3),CREAM)
-				draw_line(Vector2(x-3,234),Vector2(x+9,228),PINK,3)
-				pixel(Vector2(x+8,226),Vector2(4,3),GOLD)
+				pixel(Vector2(x-10,y+3),Vector2(5,3),col)
+				pixel(Vector2(x-5,y),Vector2(7,3),ui_color("rose"))
+				pixel(Vector2(x+2,y-4),Vector2(8,4),ui_color("rose"))
+				pixel(Vector2(x+9,y-7),Vector2(3,3),ui_color("honey"))
 
 func draw_menu():
 	draw_rect(Rect2(Vector2.ZERO,SIZE),Color(0.05,.10,.11,.45))
-	panel(Rect2(94,41,292,185),LIME,Color("#25353c"))
+	panel(Rect2(113,52,254,166))
 	center_stamp(map_atlas,map_regions,"title",Vector2(240,83),Vector2(.58,.58))
-	pixel(Vector2(149,105),Vector2(182,1),Color("#52674b"))
+	pixel(Vector2(150,101),Vector2(180,1),ui_color("deep"))
 	button(Rect2(160,128,160,20),"PLAY",true)
 	button(Rect2(160,155,160,20),"SELECT STAGE")
 	if developer: button(Rect2(160,182,160,20),"BOSS TEST")
-	else: line_label("A/D   SPACE   X",Vector2(240,198),10,CREAM,1)
+	else: ui_text("A/D · SPACE · X",Vector2(240,198),1,Color.TRANSPARENT,1)
 
 func draw_map():
 	atlas_stamp(map_atlas,map_regions,"map",Vector2.ZERO)
@@ -1314,8 +1414,8 @@ func draw_pause():
 	draw_rect(Rect2(Vector2.ZERO,SIZE),Color(0,0,0,.47))
 	panel(Rect2(113,52,254,166))
 	line_label("PAUSED",Vector2(240,87),25,GOLD,1,true)
-	line_label(NAMES[stage],Vector2(240,109),12,CREAM,1)
-	line_label("A/D   SPACE   X",Vector2(240,133),10,CREAM,1)
+	ui_text(NAMES[stage],Vector2(240,101),1,Color.TRANSPARENT,1)
+	ui_text("A/D · SPACE · X",Vector2(240,124),1,Color.TRANSPARENT,1)
 	button(Rect2(160,155,160,20),"RESUME",true)
 	button(Rect2(160,182,160,20),"WORLD MAP")
 
@@ -1324,17 +1424,17 @@ func stamp_time(centis: int) -> String:
 
 func result_row(y: float,values: Array,col:=CREAM):
 	for i in range(4):
-		line_label(values[i],Vector2([144,201,253,321][i],y),10,col,1)
+		ui_text(values[i],Vector2([144,201,253,320][i],y),1,col,1)
 
 func draw_results():
 	draw_rect(Rect2(Vector2.ZERO,SIZE),Color(0,0,0,.46))
 	panel(Rect2(109,23,262,196))
 	line_label("THE END" if mode=="win" and stage==4 else "STAGE CLEAR" if mode=="win" else "GAME OVER",Vector2(240,51),22,GOLD if mode=="win" else RED,1,true)
-	line_label(NAMES[stage],Vector2(240,66),10,CREAM,1)
+	ui_text(NAMES[stage],Vector2(240,65),1,Color.TRANSPARENT,1)
 	result_row(80,["RANK","FLIES","KILLS","TIME"],LIME)
 	result_row(94,[rank_position if rank_position>0 else "-",score+arena_score,kills+int(arena_won),stamp_time(int(elapsed*100))],GOLD)
 	pixel(Vector2(123,99),Vector2(234,1),Color("#475057"))
-	line_label("LOCAL TOP 3",Vector2(240,110),10,LIME,1)
+	ui_text("LOCAL TOP 3",Vector2(240,111),1,ui_color("leaf"),1)
 	for i in range(3):
 		if i<ranking.size():
 			var v:Dictionary=ranking[i]
@@ -1435,6 +1535,26 @@ func draw_effect():
 func run_qa():
 	print("BLUE LAKE TALES QA")
 	var previous_completed:=completed.duplicate()
+	load_stage(0)
+	effect=""
+	for pad in PADS:
+		assert(control_at(Vector2(pad[0],232))==pad[1])
+		assert(control_at(Vector2(pad[0]-23,212))==pad[1])
+		assert(control_at(Vector2(pad[0]+22,251))==pad[1])
+	for utility in [GAME_PAUSE,GAME_MUSIC,GAME_FULL]:
+		assert(control_at(utility.get_center())=="")
+	click(Vector2(88,228),0)
+	click(Vector2(440,228),1)
+	assert(axis()==1 and jump_request and touch_action("jump"))
+	touch_points.erase(1)
+	click(Vector2(372,228),2)
+	assert(axis()==1 and lick_request and touch_action("lick"))
+	touch_points.clear()
+	click(GAME_PAUSE.get_center(),0)
+	assert(mode=="pause")
+	click(GAME_PAUSE.get_center(),0)
+	assert(mode=="game")
+	print("PASS HUD: five hitboxes, simultaneous inputs, jump/tongue, pause, non-overlapping utilities")
 	for i in range(5):
 		load_stage(i)
 		effect=""
