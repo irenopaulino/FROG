@@ -1435,14 +1435,17 @@ func draw_pads():
 				pixel(Vector2(x+9,y-7),Vector2(3,3),ui_color("honey"))
 
 func draw_menu():
-	draw_rect(Rect2(Vector2.ZERO,SIZE),Color(0.05,.10,.11,.45))
-	panel(Rect2(113,52,254,166))
-	center_stamp(map_atlas,map_regions,"title",Vector2(240,83),Vector2(.58,.58))
-	pixel(Vector2(150,101),Vector2(180,1),ui_color("deep"))
+	# Menu-only palette: the blue lake and poisonous frog identity.
+	draw_rect(Rect2(Vector2.ZERO,SIZE),Color(.08,.09,.22,.78))
+	draw_rect(Rect2(0,135,480,135),Color(.28,.10,.29,.20))
+	panel(Rect2(113,52,254,166),UI_POISON_BLUE,Color("#27233f"))
+	center_stamp(map_atlas,map_regions,"title",Vector2(240,83),Vector2(.58,.58),false,UI_POISON_BLUE)
+	pixel(Vector2(150,101),Vector2(90,1),UI_POISON_BLUE)
+	pixel(Vector2(240,101),Vector2(90,1),UI_POISON_PINK)
 	button(Rect2(160,128,160,20),"PLAY",true)
 	button(Rect2(160,155,160,20),"SELECT STAGE")
 	if developer: button(Rect2(160,182,160,20),"BOSS TEST")
-	else: ui_text("A/D · SPACE · X",Vector2(240,198),1,Color.TRANSPARENT,1)
+	else: ui_text("A/D · SPACE · X",Vector2(240,198),1,UI_POISON_PINK,1)
 
 func draw_map():
 	atlas_stamp(map_atlas,map_regions,"map",Vector2.ZERO)
