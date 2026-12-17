@@ -85,7 +85,12 @@ var elapsed := 0.0
 var shake := 0.0
 var freeze := 0.0
 var flash := 0.0
-var mode := "menu"
+var mode := "menu":
+	set(value):
+		mode=value
+		# Keep the full title illustration at screen resolution only on the menu.
+		if is_inside_tree():
+			get_window().content_scale_mode=Window.CONTENT_SCALE_MODE_CANVAS_ITEMS if mode=="menu" else Window.CONTENT_SCALE_MODE_VIEWPORT
 var effect := ""
 var effect_t := 0.0
 var effect_pos := Vector2.ZERO
@@ -1003,7 +1008,11 @@ func _input(event):
 			if k==KEY_F5 and arena_active: venom=5;return
 			if k==KEY_F6: load_stage(stage);start_fx("final",player);return
 		if mode=="menu":
-			if k in [KEY_ENTER,KEY_SPACE]: open_map(newest_stage());return
+			var count:=3 if developer else 2
+			if k in [KEY_UP,KEY_W]: menu_choice=posmod(menu_choice-1,count)
+			elif k in [KEY_DOWN,KEY_S]: menu_choice=(menu_choice+1)%count
+			elif k in [KEY_ENTER,KEY_SPACE]: choose_menu(menu_choice)
+			return
 		if mode=="map":
 			if k in [KEY_LEFT,KEY_UP,KEY_A,KEY_W]: map_go(map_target-1)
 			elif k in [KEY_RIGHT,KEY_DOWN,KEY_D,KEY_S]: map_go(map_target+1)
@@ -1044,9 +1053,8 @@ func click(p: Vector2,index: int):
 		toggle_music()
 		return
 	if mode=="menu":
-		if Rect2(160,128,160,20).has_point(p): open_map(newest_stage())
-		elif Rect2(160,155,160,20).has_point(p): open_map(0)
-		elif developer and Rect2(160,182,160,20).has_point(p): load_stage(0,true)
+		for i in range(3 if developer else 2):
+			if menu_rect(i).has_point(p): choose_menu(i); break
 		return
 	if mode=="map":
 		if map_depart>0: return
@@ -1216,7 +1224,7 @@ func _draw():
 	if mode=="map":
 		draw_map()
 	else:
-		draw_landscape()
+		if mode!="menu": draw_landscape()
 		if mode=="menu": draw_menu()
 		elif mode=="pause": draw_pause()
 		elif mode in ["win","lose"]: draw_results()
@@ -1434,17 +1442,57 @@ func draw_pads():
 				pixel(Vector2(x+2,y-4),Vector2(8,4),ui_color("rose"))
 				pixel(Vector2(x+9,y-7),Vector2(3,3),ui_color("honey"))
 
+const MENU_ART = preload("res://assets/blue_lake/menu_lake.webp")
+const MENU_ITEMS = ["PLAY", "SELECT STAGE", "BOSS TEST"]
+var menu_choice := 0
+
+func menu_rect(i: int) -> Rect2:
+	return Rect2(180,124+25*i,120,21)
+
+func choose_menu(i: int):
+	if i==2 and developer: load_stage(0,true)
+	else: open_map(newest_stage() if i==0 else 0)
+	menu_choice=0
+
 func draw_menu():
-	# Full-screen texture extracted from the original poisonous frog skin.
-	draw_texture(preload("res://assets/blue_lake/poison_skin_menu.png"),Vector2.ZERO)
-	panel(Rect2(113,52,254,166),UI_POISON_BLUE,Color("#27233f"))
-	center_stamp(map_atlas,map_regions,"title",Vector2(240,83),Vector2(.58,.58),false,UI_POISON_BLUE)
-	pixel(Vector2(150,101),Vector2(90,1),UI_POISON_BLUE)
-	pixel(Vector2(240,101),Vector2(90,1),UI_POISON_PINK)
-	button(Rect2(160,128,160,20),"PLAY",true)
-	button(Rect2(160,155,160,20),"SELECT STAGE")
-	if developer: button(Rect2(160,182,160,20),"BOSS TEST")
-	else: ui_text("A/D · SPACE · X",Vector2(240,198),1,UI_POISON_PINK,1)
+	draw_texture_rect(MENU_ART,Rect2(0,0,480,270),false)
+	# Daytime flies: dark bodies, pale beating wings, no glow.
+	for i in range(16):
+		var t:=menu_clock*(1.2+.13*(i%5))+i*7.1
+		var p:=Vector2(14+(i*47)%111,71+(i*37)%106)
+		if i%2: p.x=480-p.x
+		p+=Vector2(9*sin(t)+3*sin(t*2.3),6*cos(t*.83))
+		var wing_y:=-2 if int(menu_clock*18+i)%2==0 else -1
+		var wing:=Color("#c2cdd0")
+		pixel(p+Vector2(-2,wing_y),Vector2(2,1),wing)
+		pixel(p+Vector2(1,wing_y),Vector2(2,1),wing)
+		pixel(p+Vector2(-1,-1),Vector2(2,3),Color("#242c33"))
+		pixel(p+Vector2(0,-1),Vector2.ONE,Color("#60666b"))
+	for i in range(14):
+		var t:=menu_clock*1.7+i*2.4
+		var p:=Vector2(253+i*31%100+sin(t)*3,182+i*17%62)
+		pixel(p,Vector2(2+i%5,1),Color(.77,.98,1,.48*pow(maxf(0,sin(t)),4)))
+	for i in range(3 if developer else 2):
+		var r:=menu_rect(i)
+		var active:=i==menu_choice
+		var edge:=Color("#91e7fc") if active else Color("#779ab0")
+		var fill:=Color("#285075") if active else Color("#23324c")
+		var p:=r.position
+		pixel(p+Vector2(2,0),Vector2(116,22),Color("#172037"))
+		pixel(p+Vector2(0,2),Vector2(120,18),Color("#172037"))
+		pixel(p+Vector2(2,1),Vector2(116,18),edge)
+		pixel(p+Vector2(1,2),Vector2(118,16),edge)
+		pixel(p+Vector2(2,2),Vector2(116,16),fill)
+		if active:
+			pixel(p+Vector2(3,17),Vector2(114,1),Color("#dc6ba6"))
+			for j in range(4):
+				pixel(p+Vector2(9+j,6+j),Vector2(1,7-2*j),Color("#ff94bd"))
+		ui_text(MENU_ITEMS[i],r.get_center()+Vector2(0,3),1,Color("#fff5d5"),1)
+	if not developer:
+		for offset in [Vector2.LEFT,Vector2.RIGHT,Vector2.UP,Vector2.DOWN,Vector2(0,2)]:
+			ui_text("A/D · SPACE · X",Vector2(240,184)+offset,1,Color("#18283f"),1)
+		ui_text("A/D · SPACE · X",Vector2(240,184),1,Color("#fff5d5"),1)
+
 
 func draw_map():
 	atlas_stamp(map_atlas,map_regions,"map",Vector2.ZERO)
