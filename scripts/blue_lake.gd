@@ -1536,9 +1536,14 @@ func draw_results():
 	button(Rect2(160,182,160,20),"MENU")
 
 func draw_gate(p: float):
-	var closed:=1-clampf(p,0,1)
-	var opacity:=closed*closed*(3-2*closed)
-	draw_rect(Rect2(Vector2.ZERO,SIZE),Color("#27233f",opacity))
+	if p>=1: return
+	for i in range(4):
+		var side:=i%2
+		var u:=clampf((p-(.12 if i<2 else 0)-side*.035)/(.84 if i<2 else .81),0,1)
+		var shift:=roundf(400*u*u*(3-2*u))
+		var name:="gate%d"%i
+		var r:=region(data.gate[name])
+		atlas_stamp(gate_atlas,data.gate,name,Vector2(480-r.size.x+shift if side else -shift,-20+sin(u*PI)*(13 if side else -13)),Vector2.ONE,side==1)
 
 func stage_crest(at:Vector2, i:int, radius:float, lit:bool, checked:bool):
 	var edge:=ui_color("honey") if lit else ui_color("shadow")
