@@ -1435,9 +1435,8 @@ func draw_pads():
 				pixel(Vector2(x+9,y-7),Vector2(3,3),ui_color("honey"))
 
 func draw_menu():
-	# Menu-only palette: the blue lake and poisonous frog identity.
-	draw_rect(Rect2(Vector2.ZERO,SIZE),Color(.08,.09,.22,.78))
-	draw_rect(Rect2(0,135,480,135),Color(.28,.10,.29,.20))
+	# Full-screen texture extracted from the original poisonous frog skin.
+	draw_texture(preload("res://assets/blue_lake/poison_skin_menu.png"),Vector2.ZERO)
 	panel(Rect2(113,52,254,166),UI_POISON_BLUE,Color("#27233f"))
 	center_stamp(map_atlas,map_regions,"title",Vector2(240,83),Vector2(.58,.58),false,UI_POISON_BLUE)
 	pixel(Vector2(150,101),Vector2(90,1),UI_POISON_BLUE)
@@ -1537,17 +1536,9 @@ func draw_results():
 	button(Rect2(160,182,160,20),"MENU")
 
 func draw_gate(p: float):
-	# Biome-coloured pixel iris, not a sheet of oversized foliage.
 	var closed:=1-clampf(p,0,1)
-	for j in range(17):
-		var y:=j*16
-		var w:=roundi(240*clampf(closed*1.18-fposmod(j*63.0,17.0)/100.0,0,1))
-		if w<=0: continue
-		pixel(Vector2(0,y),Vector2(w,17),ui_color("ink"))
-		pixel(Vector2(480-w,y),Vector2(w,17),ui_color("ink"))
-		if w<240:
-			pixel(Vector2(w-3,y),Vector2(3,17),ui_color("green"))
-			pixel(Vector2(480-w,y),Vector2(3,17),ui_color("green"))
+	var opacity:=closed*closed*(3-2*closed)
+	draw_rect(Rect2(Vector2.ZERO,SIZE),Color("#27233f",opacity))
 
 func stage_crest(at:Vector2, i:int, radius:float, lit:bool, checked:bool):
 	var edge:=ui_color("honey") if lit else ui_color("shadow")
