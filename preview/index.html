@@ -1,4 +1,4 @@
-<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no"><title>FROG — Bosses V5 · Seleção direta</title><style>*{box-sizing:border-box}html,body{margin:0;background:#263b35;color:#f3e9bf;width:100%;height:100%;overflow:hidden;font:14px system-ui;touch-action:none}main{width:100%;height:100%;display:grid;place-items:center}#full{position:fixed;z-index:3;right:max(8px,env(safe-area-inset-right));top:max(8px,env(safe-area-inset-top));width:40px;height:38px;border:1px solid #96ae59;border-radius:9px;background:#263b35e8;color:#f3e9bf;font-size:24px;cursor:pointer;touch-action:manipulation}#stage{position:fixed;right:calc(max(8px,env(safe-area-inset-right)) + 47px);top:max(8px,env(safe-area-inset-top));height:38px;padding:0 11px;background:#263b35ed;color:#fff1c5;border:1px solid #96ae59;border-radius:8px;font:bold 13px monospace;cursor:pointer}#full:active{transform:scale(.9)}:fullscreen{background:#263b35}canvas{width:min(100vw,177.777vh);height:min(56.25vw,100vh);display:block;touch-action:none;image-rendering:pixelated;image-rendering:crisp-edges}
+<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no"><title>FROG — Bosses V6 · Seleção direta</title><style>*{box-sizing:border-box}html,body{margin:0;background:#263b35;color:#f3e9bf;width:100%;height:100%;overflow:hidden;font:14px system-ui;touch-action:none}main{width:100%;height:100%;display:grid;place-items:center}#full{position:fixed;z-index:3;right:max(8px,env(safe-area-inset-right));top:max(8px,env(safe-area-inset-top));width:40px;height:38px;border:1px solid #96ae59;border-radius:9px;background:#263b35e8;color:#f3e9bf;font-size:24px;cursor:pointer;touch-action:manipulation}#stage{position:fixed;right:calc(max(8px,env(safe-area-inset-right)) + 47px);top:max(8px,env(safe-area-inset-top));height:38px;padding:0 11px;background:#263b35ed;color:#fff1c5;border:1px solid #96ae59;border-radius:8px;font:bold 13px monospace;cursor:pointer}#full:active{transform:scale(.9)}:fullscreen{background:#263b35}canvas{width:min(100vw,177.777vh);height:min(56.25vw,100vh);display:block;touch-action:none;image-rendering:pixelated;image-rendering:crisp-edges}
 #rotate{display:none;position:fixed;bottom:8px;left:0;right:0;text-align:center;pointer-events:none;font-size:12px}@media(orientation:portrait) and (pointer:coarse){#rotate{display:block}}</style></head><body><main><canvas id="c" width="960" height="540" aria-label="Frog, jogo de plataforma"></canvas></main><button id="stage" type="button"></button><button id="full" title="Tela cheia" aria-label="Tela cheia">⛶</button><div id="rotate">Gire o celular para jogar em tela cheia.</div><style>
 #controls,#panel{position:fixed;z-index:4;display:flex;gap:4px;align-items:center;font:12px monospace}
 #controls{right:172px;top:8px}
@@ -2512,23 +2512,55 @@ function heronLegs(){
   }
  }
 }
-const heronHead=elder('Garça • coroa da tempestade',80,44,(p,b,l,k)=>{
- let n='#2e304a',s='#62718a',m='#a1b2bd',w='#e2e4dc',h='#fff8de',a='#efac49';
- p(m,27,21,33,11,45,5,58,5,69,10,75,17,77,27,74,34,68,40,56,41,42,35,32,34,35,31,24,29);
- p(w,28,23,34,11,46,5,58,5,68,10,74,17,75,28,65,34,51,32,39,28,43,32,30,27);
- p(h,32,17,39,9,49,6,59,6,68,11,72,16,62,14,46,15,39,19,42,15);
- p(s,29,24,48,26,57,30,44,28,51,33,39,29);
- p(n,63,21,49,16,31,15,18,18,0,28,13,18,27,12,43,11,53,14,67,21);
- p(n,51,16,33,13,17,10,8,11,20,7,35,9);
- p(s,43,13,27,13,15,18,29,11);
- p('#c78240',53,17,65,19,73,24,78,33,73,39,63,31);
- p(a,58,18,68,21,74,27,70,28,62,26);
- p(k,50,14,65,18,68,21,65,27,58,28,53,24);
- p('#ff973c',55,17,65,20,65,24,61,27,56,24);
- b(58,19,6,5,'#ffda62');b(60,19,4,6,k);b(59,19,2,2,h);
- l(49,13,67,19,n);l(50,12,68,18,h);
- p(w,51,26,60,30,66,28,63,33,58,34);
- l(67,29,74,35,k);l(69,28,74,32,h);
+// Native profile. Local (104,108) is the bill tip used by heronTick.
+const heronHead=elder('Garça • coroa da tempestade',105,109,(p,b,l,k)=>{
+ const ink='#2e304a',blue='#62718a',grey='#a1b2bd',white='#e2e4dc',light='#fff8de';
+ // Nape, jaw and three overlapping groups of cheek feathers.
+ p(blue,33,21,39,14,48,9,55,7,64,7,69,8,75,11,81,16,85,22,87,30,86,39,82,44,74,48,65,49,56,47,45,44,37,44,40,41,31,40,24,37,31,34,25,31);
+ p(grey,34,21,45,13,60,9,74,12,82,19,86,28,82,40,72,46,61,47,52,44,45,42,51,41,39,40,28,37,41,34,31,30);
+ p(white,31,23,38,15,44,11,52,8,56,7,64,7,70,9,77,13,82,18,85,25,85,32,76,38,65,43,56,43,60,41,48,40,41,37,50,36,37,34,29,30,40,28);
+ p(light,32,22,39,14,48,10,56,8,65,8,73,11,79,16,83,22,84,28,80,26,76,21,69,17,62,16,66,18,55,17,44,19);
+ p(blue,33,32,47,31,58,33,49,34,54,36,42,35);
+ p(grey,29,30,46,26,61,30,65,35,58,32,48,31,53,33,40,32);
+ p(light,32,29,49,23,60,24,64,32,55,29,58,31,47,29,39,30,43,28);
+ p(light,46,36,56,34,64,36,72,36,66,40,57,40,60,38);
+ p(blue,54,44,64,45,72,43,67,46,61,46);
+ // Long dark occipital plumes flow into the eye stripe.
+ p(ink,0,15,8,10,17,7,21,6,30,6,36,7,48,11,62,18,50,16,38,12,24,10,12,11);
+ p(ink,5,29,14,21,25,16,35,14,46,14,59,17,71,22,79,28,72,30,57,24,45,21,34,20,24,21,14,24);
+ p(blue,12,22,24,16,36,15,46,16,34,16,24,18);
+ p(ink,20,26,31,20,44,18,54,21,42,21,33,22);
+ p(blue,13,9,21,7,30,7,38,9,26,8);
+ // Amber iris tucked underneath a stepped brow.
+ p('#c78240',73,29,81,26,85,29,87,36,80,44,72,41,67,36);
+ p('#efac49',73,30,81,27,85,31,84,36,76,39,70,36);
+ p(ink,56,20,65,21,75,25,79,28,77,34,73,37,67,37,63,34,61,28);
+ p('#ff973c',64,24,76,28,75,33,72,35,68,35,65,33,64,30);
+ p('#ffda62',66,26,75,29,74,33,71,35,68,34,66,32);
+ b(70,28,4,6,ink);b(71,33,2,2,ink);b(69,28,2,2,light);
+ p(ink,52,17,63,19,74,23,81,28,75,27,63,23);
+ p(light,54,15,64,17,75,21,80,25,72,22,61,18);
+ // Both mandibles taper to the same collision anchor.
+ for(let y=35;y<108;y++){
+  const u=(y-35)/73;
+  const mid=104-Math.round((1-u)*26);
+  const left=y<42?73-Math.floor((y-35)*.65):104-Math.round((108-y)*.51);
+  const right=104-Math.round((108-y)*.24);
+  if(y===107){b(104,107,1,1,k);continue}
+  b(left,y,right-left+1,1,k);
+  b(left+1,y,mid-left-1,1,'#cc733c');
+  b(mid,y,1,1,y<100?'#864246':k);
+  b(mid+1,y,right-mid-1,1,'#ffbd55');
+  if(right-mid>=4)b(right-2,y,1,1,'#ffe793');
+ }
+ p('#ffbd55',77,34,82,30,85,32,87,37,81,41);
+ p('#ffe793',81,33,83,32,85,34,86,40,84,36);
+ p('#cc733c',71,38,76,34,79,38,74,45,70,43);
+ for(let y=35;y<45;y++){let x=104-Math.round((108-y)*26/73);b(x-2,y,2,1,'#cc733c');b(x,y,1,1,'#864246');b(x+1,y,2,1,'#ffbd55')}
+ l(81,35,83,38,ink);
+ b(54,15,3,1,ink);b(56,16,4,1,ink);b(74,35,2,2,'#c78240');b(69,39,2,3,'#c78240');
+ b(35,33,3,1,blue);b(36,34,2,1,blue);b(48,33,3,1,blue);
+ b(69,28,2,2,light);b(70,30,4,4,ink);b(71,29,3,1,ink);
 });
 const illHead=recolor(heronHead,{'#fff8de':'#efb6d7','#e2e4dc':'#c288b2','#a1b2bd':'#936396'});
 function heronDraw(b){
@@ -2540,19 +2572,23 @@ function heronDraw(b){
   B(tx-2,ty-1,5,3,PA.cream)
  }
  g.save();g.translate(x,y);g.scale(b.dir,1);
- // Curved column widens at the nape and exits through the top of frame.
- for(let j=-y-85;j<-66;j++){
-  let z=-j-71,c=-48-Math.round(31*Math.sin(z*.018)+z*.12),w=14+Math.round(4*Math.exp(-z*.09));
-  B(c-w,j,w*2,1,PA.ink);B(c-w+2,j,2*w-4,1,sick?'#ad789f':'#97a6ac');
-  B(c-w+3,j,2*w-10,1,sick?'#edadd5':'#e5e2cf');B(c-w+4,j,4,1,'#fff8de');
-  if(z>10){let q=z%24;B(c+w-9-Math.floor(q/5),j,q<16?2+(q>>2):1,1,'#62718a');if(q<12)B(c+w-15-(q>>2),j,2,1,'#a1b2bd')}
+ // S-shaped neck, with feather groups anchored to the nape.
+ for(let z=y+4;z>=0;z--){
+  const j=-86-z,mid=-54-Math.round(29*Math.sin(.019*z)+.115*z);
+  const r=12+Math.round(6*Math.exp(-z/17)+2*Math.sin(z*.017)**2);
+  const a=mid-r,d=mid+r;
+  B(a,j,2*r+1,1,PA.ink);
+  B(a+1,j,2*r-1,1,sick?'#ad789f':'#97a6ac');
+  B(a+3,j,2*r-9,1,sick?'#edadd5':'#e5e2cf');
+  B(a+4,j,4+Math.round(2*Math.sin(z*.07)),1,sick?'#efb6d7':'#fff8de');
+  for(const [base,len] of [[0,23],[27,15],[51,28],[89,21],[118,27],[155,18]]){
+   let q=z-base;if(q<0||q>=len)continue;
+   const u=q/len,w=1+Math.floor(4*Math.sin(Math.PI*u)**2);
+   B(d-5-Math.round(5*u),j,w,1,'#62718a');
+   if(u>.24&&u<.85)B(d-10-Math.round(4*u),j,2,1,sick?'#936396':'#a1b2bd')
+  }
  }
- stamp(g,sick?illHead:heronHead,-94,-102);
- for(let j=0;j<=64;j++){
-  let w=Math.round(7*(1-j/64)),c=Math.round((j-64)*.35);
-  B(c-w-1,j-64,2*w+2,1,PA.ink);
-  if(w){B(c-w,j-64,w,1,'#cc733c');B(c,j-64,w,1,'#ffbd55');B(c-1,j-64,1,1,'#864246');if(w>2)B(c+w-1,j-64,1,1,'#ffe793')}
- }
+ stamp(g,sick?illHead:heronHead,-105,-109);
  g.restore()
 }
 
@@ -2619,6 +2655,12 @@ let bossHudOffset=0;
 function bossArenaHUD(){
  bossHudOffset=0;
  if(!arenaActive||!boss)return;
+ if(boss.kind==='heron'){
+  // Leave the overhead strike lane clear during aim.
+  B(7,34,101,21,PA.ink);txt(bossPlan.name,57,44,8,PA.cream,'center');
+  for(let i=0;i<7;i++)B(10+i*14,48,11,4,i<bossPlan.hp-boss.hits?PA.rusLit:PA.deep);
+  return
+ }
  const rect=c.getBoundingClientRect(),controls=document.querySelector('#controls').getBoundingClientRect();
  if(controls.left<rect.left+rect.width*.71)bossHudOffset=clamp(Math.ceil((controls.bottom-rect.top+3)*270/(rect.height||540))-7,0,35);
  g.save();g.translate(0,bossHudOffset);
