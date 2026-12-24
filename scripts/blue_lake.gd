@@ -21,9 +21,9 @@ const UI_ICONS = {"heart":[".##...##.","####.####","#########","#########",".###
 const UI_PALETTES = [{"ink":"#2c2337","deep":"#3c374e","shadow":"#394d56","green":"#60845b","leaf":"#aaba54","lit":"#e6d677","cream":"#fff1c5","honey":"#ffc766","rusLit":"#f99946","rose":"#e57863","muted":"#a5b083"},{"ink":"#252631","deep":"#353943","shadow":"#3f5054","green":"#63776b","leaf":"#98a47f","lit":"#c9ca9d","cream":"#f8eed1","honey":"#ecc17d","rusLit":"#d68e60","rose":"#c77870","muted":"#a5b083"},{"ink":"#10132b","deep":"#202141","shadow":"#173250","green":"#246263","leaf":"#569778","lit":"#98d3a1","cream":"#fff1c5","honey":"#ffce69","rusLit":"#f99946","rose":"#e57863","muted":"#a5b083"},{"ink":"#322739","deep":"#3c374e","shadow":"#394d56","green":"#4d884c","leaf":"#9bc94f","lit":"#e0e875","cream":"#fff1c5","honey":"#ffc766","rusLit":"#f99946","rose":"#e57863","muted":"#a5b083"},{"ink":"#2c2337","deep":"#3c374e","shadow":"#394d56","green":"#60845b","leaf":"#aaba54","lit":"#e6d677","cream":"#fff1c5","honey":"#ffc766","rusLit":"#f99946","rose":"#e57863","muted":"#a5b083"}]
 const UI_POISON_BLUE = Color("#b2e6ed")
 const UI_POISON_PINK = Color("#ef83b2")
-const SPEEDS = [1.0,1.065,1.135,1.22,1.34]
+const SPEEDS = [1.0,1.10,1.24,1.41,1.60]
 const RESPAWN = [1.65,1.8,1.95,2.12,2.30]
-const INVINCIBLE = [1.65,1.5,1.4,1.25,1.1]
+const INVINCIBLE = [1.75,1.55,1.35,1.15,.95]
 const FX_LENGTH = {"stage":2.42,"checkpoint":1.85,"bossIntro":3.1,"bossDeath":3.35,"victory":3.05,"defeat":2.7,"final":8.8,"damage":0.48,"enemyDeath":0.88,"bossHit":0.75,"venom":1.1}
 const ARENA_SLOTS = [Vector2(110,340),Vector2(225,240),Vector2(350,340),Vector2(465,186),Vector2(590,340),Vector2(745,235),Vector2(845,340),Vector2(292,325),Vector2(680,325)]
 const SAVE = "user://blue_lake_v1.cfg"
@@ -328,10 +328,17 @@ func load_stage(index: int, only_boss := false):
 	for r in data.world.terrain: terrain.append(Rect2(r[0],r[1],r[2],r[3]))
 	for r in data.world.pools: pools.append(Rect2(r[0],r[1],r[2],r[3]))
 	for i in range(data.world.fly_positions.size()):
+		# Thin out the bridge route only. Arena respawns stay independent.
+		if stage==4 and i%5==4: continue
 		var p = data.world.fly_positions[i]
 		var position := Vector2(p[0],p[1])
 		flies.append({"base":position,"pos":position,"p":i*1.91,"alive":true,"arena":false,"respawn":0.0,"slot":-1})
-	for e in data.world.enemies:
+	# Cover long gaps between aerial patrols, with more pressure near the exit.
+	var patrols: Array=data.world.enemies.duplicate()
+	var guards: Array=[[],[12800],[4060,12900,17180],[6500,12040,13020,18430],[2050,3130,5850,6770,7440,10430,12680,13450,18420]]
+	for x in guards[stage]:
+		patrols.append([["hawk","hawk","owl","wasp","crow"][stage],x,x-90,x+90,175])
+	for e in patrols:
 		enemies.append({"kind":e[0],"pos":Vector2(e[1],e[4]),"home":float(e[4]),"lo":float(e[2]),"hi":float(e[3]),"dir":-1,"phase":0,"t":0.0,"dead":false,"target":Vector2.ZERO})
 	arena_start = data.arenaStart
 	arena_end = data.arenaRight
@@ -380,7 +387,7 @@ func load_stage(index: int, only_boss := false):
 			score = int(saved.get("score",0))
 			kills = int(saved.get("kills",0))
 			elapsed = float(saved.get("elapsed",0))
-			venom = int(saved.get("venom",0))
+			venom = clampi(int(saved.get("venom",0)),0,10)
 			init_boss(false,true)
 		else: start_fx("stage",player)
 	update_music()
@@ -639,8 +646,8 @@ func update_tongue(dt: float):
 				b.respawn=RESPAWN[stage]
 			else: score+=1
 			var before:=venom
-			venom=mini(5,venom+1)
-			if venom==5 and before<5:
+			venom=mini(10,venom+1)
+			if venom!=before and venom in [5,10]:
 				transform_time=.65
 				start_fx("venom",player)
 			tongue_hit=true
@@ -669,7 +676,7 @@ func harm(x: float):
 func predator_contact(e: Dictionary):
 	if e.dead or hp<=0: return
 	if poisonous():
-		venom=0
+		venom-=5
 		transform_time=0
 		e.dead=true
 		kills+=1
@@ -697,7 +704,7 @@ func update_enemies(dt: float):
 				if absf(delta.x)<275 and not swimming and e.t>1.4:
 					e.phase=1
 					e.t=0
-					e.target=player+Vector2(velocity.x*.2,0)
+					e.target=player+Vector2(velocity.x*(.46 if k=="crow" else .20+.095*stage),0)
 					e.dir=1 if e.target.x>=e.pos.x else -1
 			elif e.phase==1 and e.t>.62:
 				e.phase=2
@@ -715,7 +722,14 @@ func update_enemies(dt: float):
 					e.phase=0
 					e.t=0
 		elif k=="pike":
-			if e.phase==0 and absf(delta.x)<280:
+			# Guard the full water column, but leave the jump route open.
+			if swimming and absf(delta.x)<235:
+				e.phase=0
+				e.t=0
+				e.pos.y=move_toward(e.pos.y,player.y,dt*410)
+			elif e.phase==0 and absf(delta.x)<280:
+				e.pos.y=move_toward(e.pos.y,e.home,dt*410)
+				if e.pos.y!=e.home: continue
 				e.phase=1
 				e.t=0
 			elif e.phase==1 and e.t>.55:
@@ -730,7 +744,7 @@ func update_enemies(dt: float):
 			elif e.phase==3 and e.t>1.45:
 				e.phase=0
 				e.t=0
-			if absf(delta.x)<30 and absf(delta.y)<29: predator_contact(e)
+			if absf(delta.x)<30 and absf(player.y-e.pos.y)<29: predator_contact(e)
 		elif k=="fox":
 			var chase:=absf(delta.x)<265 and absf(delta.y)<85 and not swimming
 			if chase: e.dir=1 if delta.x>=0 else -1
@@ -831,7 +845,7 @@ func boss_target():
 
 func damage_boss():
 	if not poisonous() or boss.phase in ["entry","recoil","dead"]: return
-	venom=0
+	venom-=5
 	transform_time=0
 	boss.hits+=1
 	boss.flash=.55
@@ -1340,7 +1354,9 @@ func draw_landscape():
 		for e in enemies:
 			if e.dead or e.pos.x<camera.x-160 or e.pos.x>camera.x+1120: continue
 			var p:=screen_pos(e.pos)
-			if e.phase==1:
+			if e.kind=="pike" and swimming and absf(player.x-e.pos.x)<235:
+				line_label("!",p-Vector2(0,19),13,GOLD,1,true)
+			elif e.phase==1:
 				aim_marker(screen_pos(e.target if e.kind in ["hawk","eagle","owl","crow","wasp"] else e.pos+Vector2(e.dir*65,0)),7)
 				line_label("!",p-Vector2(0,19),13,GOLD,1,true)
 			center_stamp(art,data.art,"enemy_%s_%d"%[e.kind,int(clock*12)%6],p,Vector2.ONE,e.dir<0)
@@ -1359,7 +1375,7 @@ func draw_landscape():
 		if effect in ["victory","final","checkpoint"]:
 			var hop:=absf(sin(effect_t*PI*2))*12
 			center_stamp(art,data.art,"frog1" if hop>3 else "frog0",p-Vector2(0,hop),Vector2.ONE,face<0)
-		else: center_stamp(art,data.art,name,p,stretch,face<0)
+		else: center_stamp(art,data.art,name,p,stretch,face<0,Color("70dfff") if venom==10 else Color.WHITE)
 		draw_local_venom(p,pose_index)
 	if stage==4:
 		for n in range(105):
@@ -1438,11 +1454,10 @@ func draw_hud():
 	ui_icon("venom",Vector2(126,16),1,UI_POISON_BLUE if poisonous() else ui_color("cream"))
 	for i in range(5):
 		var p:=Vector2(137+i*13,12)
-		pixel(p,Vector2(10,9),UI_POISON_PINK if i<venom else ui_color("deep"))
-		if i<venom: pixel(p,Vector2(10,2),UI_POISON_BLUE)
-		else:
-			pixel(p+Vector2(1,1),Vector2(8,1),ui_color("shadow"))
-			pixel(p+Vector2(1,8),Vector2(8,1),ui_color("shadow"))
+		for row in range(2):
+			var filled:=venom>=row*5+i+1
+			var color:=UI_POISON_PINK if row==0 else UI_POISON_BLUE
+			pixel(p+Vector2(0,row*5),Vector2(10,4),color if filled else ui_color("deep"))
 	if arena_active:
 		var max_hp:=int(data.bossPlan.hp)
 		var heron:=stage==4
@@ -1823,6 +1838,28 @@ func draw_effect():
 func run_qa():
 	print("BLUE LAKE TALES QA")
 	var previous_completed:=completed.duplicate()
+	completed=[]
+	load_stage(4)
+	effect=""
+	swimming=true
+	for depth in [498,570,625]:
+		var fish: Dictionary=enemies[0].duplicate()
+		enemies.clear()
+		enemies.append(fish)
+		fish.dead=false
+		hp=3
+		invuln=0
+		venom=0
+		for tick in range(111):
+			player=Vector2(fish.pos.x-230+tick*2.125,depth)
+			update_enemies(1.0/120)
+		assert(hp==2)
+	for amount in [5,7,10]:
+		venom=amount
+		enemies[0].dead=false
+		predator_contact(enemies[0])
+		assert(venom==amount-5 and enemies[0].dead)
+	print("PASS water interception and charge consumption")
 	load_stage(0)
 	effect=""
 	for pad in PADS:
@@ -1846,7 +1883,7 @@ func run_qa():
 	for i in range(5):
 		load_stage(i)
 		effect=""
-		assert(terrain.size()>10 and flies.size()>90 and enemies.size()>10)
+		assert(terrain.size()>10 and flies.size()>=80 and enemies.size()>10)
 		for j in range(240): process_game(1.0/120)
 		assert(player.y<740 and hp==3)
 		# Real movement/jump and tongue path in deterministic positions.
@@ -1884,14 +1921,15 @@ func run_qa():
 		await get_tree().process_frame
 		print("  route stage ",i+1,": ",int(max_x),"/",int(arena_start)," arena=",arena_active)
 		assert(arena_active)
-		load_stage(i,true)
+		# Continue in campaign mode so victory actually unlocks the next stage.
+		venom=0
 		effect=""
 		boss_patrol()
 		for hit in range(int(data.bossPlan.hp)):
 			effect=""
 			boss.phase="rest"
-			# Exercise the real tongue collision and respawn path for five arena captures per hit.
-			for j in range(5):
+			# Exercise the real tongue collision and respawn path with a double charge, then single charges.
+			for j in range(10 if hit==0 else 0 if hit==1 else 5):
 				var available: Dictionary={}
 				for item in flies:
 					if item.arena and item.alive:
@@ -1918,7 +1956,7 @@ func run_qa():
 			assert(boss_touch())
 			damage_boss()
 			assert(boss.hits==hit+1)
-			assert(venom==0)
+			assert(venom==(5 if hit==0 else 0))
 		assert(boss.phase=="dead")
 		effect=""
 		player=Vector2(arena_end-35,385)
