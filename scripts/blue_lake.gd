@@ -341,6 +341,7 @@ func load_stage(index: int, only_boss := false):
 	for e in patrols:
 		enemies.append({"kind":e[0],"pos":Vector2(e[1],e[4]),"home":float(e[4]),"lo":float(e[2]),"hi":float(e[3]),"dir":-1,"phase":0,"t":0.0,"dead":false,"target":Vector2.ZERO})
 	build_canopy()
+	build_crossings()
 	arena_start = data.arenaStart
 	arena_end = data.arenaRight
 	player = Vector2(105,398)
@@ -564,6 +565,104 @@ var perch := -1
 var chain_start := -1
 var chain_last := -1
 
+# Thorn beds sit on the flat section exits. A normal jump clears the bed
+# under the brambles. Later crossings need another takeoff after landing.
+var briars: Array[Rect2]=[]
+var blooms: Array[Vector2]=[]
+var flower_lock := -1
+
+func build_crossings():
+	briars.clear()
+	blooms.clear()
+	flower_lock=-1
+	for section in range(3):
+		var seam: float=6380*(section+1)
+		var width:=48+stage*10+section*8
+		var height:=32+stage*4
+		briars.append(Rect2(seam-150-width*.5,402-height,width,height))
+		if section>=1:
+			var clearance:=202-stage*5-section*4
+			briars.append(Rect2(seam-222,402-clearance-40,144,40))
+		if section==1 and stage>=2:
+			briars.append(Rect2(seam+130-width*.5,418-height,width,height))
+		if stage==3:
+			blooms.append(Vector2(section*6380+2450,302))
+
+func safe_checkpoint() -> bool:
+	for bed in briars:
+		if bed.grow(54).has_point(player): return false
+	for flower in blooms:
+		if player.distance_to(flower)<65: return false
+	return true
+
+func check_crossings(was_grounded: bool):
+	if arena_active: return
+	for bed in briars:
+		if absf(bed.get_center().x-player.x)>110: continue
+		# Inset the hit area so grazing a thorn tip is forgiven.
+		if bed.grow(-6).intersects(Rect2(player-Vector2(10,13),Vector2(20,26))):
+			harm(bed.get_center().x)
+			return
+	for i in range(blooms.size()):
+		var flower:=blooms[i]
+		var offset:=absf(player.x-flower.x)
+		if offset>40:
+			if flower_lock==i: flower_lock=-1
+			continue
+		if flower_lock==i or was_grounded or not grounded or knock>0: continue
+		if absf(player.y+17-flower.y)>1: continue
+		flower_lock=i
+		grounded=false
+		velocity.y=-1030
+		jumps=1
+		jump_buffer=0
+		coyote=0
+		land=0
+		pose=.095
+		stretch=Vector2(.72,1.42)
+		burst(player,12,PINK,155)
+		sfx("jump")
+		return
+
+func draw_crossings():
+	for bed in briars:
+		if bed.end.x<camera.x or bed.position.x>camera.x+960: continue
+		var hanging:=bed.position.y<300
+		var p:=screen_pos(Vector2(bed.position.x,bed.position.y if hanging else bed.end.y))
+		var w:=roundi(bed.size.x*.5)
+		var h:=roundi(bed.size.y*.5)
+		if hanging:
+			for anchor in [4,w-6]:
+				pixel(Vector2(p.x+anchor,0),Vector2(3,maxf(0,p.y)),INK)
+				pixel(Vector2(p.x+anchor+1,0),Vector2(1,maxf(0,p.y)),Color("738653"))
+		pixel(p+Vector2(0,0 if hanging else -5),Vector2(w,5),INK)
+		pixel(p+Vector2(1,1 if hanging else -4),Vector2(w-2,2),Color("945248"))
+		var count:=maxi(2,roundi(w/10.0))
+		for j in range(count):
+			var x:=roundi((j+.5)*w/count)
+			for row in range(4,h,2):
+				var span:=maxi(1,ceili(5.0*(h-row)/(h-4)))
+				var q:=p+Vector2(x-span,row if hanging else -row-2)
+				pixel(q,Vector2(2*span,2),INK)
+				if span>1:
+					pixel(q+Vector2.RIGHT,Vector2(2*span-2,2),Color("da535b"))
+					pixel(q+Vector2.RIGHT,Vector2(1,2),Color("ffd39a"))
+	for i in range(blooms.size()):
+		var p:=screen_pos(blooms[i])
+		if p.x< -30 or p.x>510: continue
+		pixel(p-Vector2(22,3),Vector2(44,5),INK)
+		pixel(p-Vector2(20,1),Vector2(40,3),Color("609352"))
+		for x in range(-18,19,9):
+			var petal:=p+Vector2(x,0 if flower_lock==i else -3)
+			pixel(petal-Vector2(5,4),Vector2(10,6),INK)
+			pixel(petal-Vector2(4,5),Vector2(8,6),Color("bb497c"))
+			pixel(petal-Vector2(3,5),Vector2(6,3),PINK)
+			pixel(petal-Vector2(2,5),Vector2(3,1),CREAM)
+		pixel(p-Vector2(9,4),Vector2(18,4),GOLD)
+		for j in range(5):
+			for side in [-1,1]:
+				pixel(p+Vector2(side*j-1,-17+j),Vector2(2,2),GOLD)
+
 func build_canopy():
 	canopy.clear()
 	perch=-1
@@ -708,6 +807,7 @@ func move_frog(dt: float):
 		stretch=Vector2(1.46,.60)
 		burst(player+Vector2(0,16),8,CREAM,minf(vy*.32,170))
 		shake=maxf(shake,clampf(vy/190,.8,3.1))
+	check_crossings(was)
 	player.x = clampf(player.x,20,arena_end-20)
 	var air := 0.0 if grounded else clampf(absf(velocity.y)/750,0,.36)
 	var target := Vector2(1-air*.65,1+air)
@@ -718,7 +818,7 @@ func update_checkpoint():
 	# Each repeated section receives safe checkpoints on actually reached surfaces.
 	if arena_active: return
 	if grounded and perch<0 and player.x>checkpoint.x+2150 and not swimming:
-		if stage==4 or player.y<465:
+		if (stage==4 or player.y<465) and safe_checkpoint():
 			checkpoint=player
 
 func update_food(dt: float):
@@ -1462,7 +1562,9 @@ func draw_landscape():
 		for k in range(0,int(r.size.x/2),40):
 			var q:=screen_pos(Vector2(r.position.x+k*2+12,r.position.y+4))
 			pixel(q+Vector2(roundf(sin(clock*1.4+k)*3),0),Vector2(10,1),Color("#81a6a0"))
-	if not arena_active: draw_canopy()
+	if not arena_active:
+		draw_canopy()
+		draw_crossings()
 	# The arena limits remain collision boundaries; no generic wooden posts.
 	# Signal the locked exit with the biome's own glow and boss emblem.
 	if arena_active and not arena_won:
@@ -2004,7 +2106,50 @@ func test_canopy():
 	qa_axis=0
 	print("PASS canopy: 15 routes, 60 landings, rewards and platform recovery")
 
+func test_crossings():
+	qa_traversal=true
+	qa_axis=1
+	for k in range(5):
+		for section in range(3):
+			load_stage(k)
+			effect=""
+			var seam:=6380*(section+1)
+			player=Vector2(seam-275,385)
+			grounded=true
+			for tick in range(185):
+				jump_request=tick==0 or (section==1 and k>=2 and tick==96)
+				process_game(1.0/120)
+				if player.x>=seam+(215 if section==1 and k>=2 else 0): break
+			assert(hp==3 and player.x>=seam+(215 if section==1 and k>=2 else 0))
+			# Auto-hop cannot clear the bed. A premature double hits the canopy.
+			load_stage(k)
+			effect=""
+			player=Vector2(seam-275,385)
+			grounded=true
+			for tick in range(100):
+				jump_request=section>0 and tick in [0,36]
+				process_game(1.0/120)
+				if hp<3: break
+			assert(hp==2)
+	for i in range(3):
+		load_stage(3)
+		effect=""
+		player=blooms[i]-Vector2(0,28)
+		velocity.y=310
+		grounded=false
+		var target: float=canopy[[0,3,7][i]].x
+		for t in range(220):
+			qa_axis=1 if player.x<target-2 else 0
+			jump_request=t==86
+			process_game(1.0/120)
+			if grounded: break
+		assert(perch==[0,3,7][i] and hp==3)
+	qa_traversal=false
+	qa_axis=0
+	print("PASS crossings: 15 clean jumps, 15 hazard contacts, 3 flower launches")
+
 func run_qa():
+	test_crossings()
 	test_canopy()
 	print("BLUE LAKE TALES QA")
 	var previous_completed:=completed.duplicate()
