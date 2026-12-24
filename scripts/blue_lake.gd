@@ -1575,6 +1575,23 @@ func cinematic_tremor() -> Vector2:
 func screen_pos(p: Vector2) -> Vector2:
 	return ((p-camera)*.5+cinematic_tremor()).round()
 
+# Centers of trunks crossing the top edge, in native atlas pixels.
+# Draw independently of the terrain tiles, including the split trunk at 1925.
+const CROWNS=preload("res://assets/blue_lake/cedar_crowns.png")
+const CEDARS=[206,686,1158,1698,1765,1925,2051,2618,3687,4218,4651,4956,5112,5552,6769,7067,7216,7811,8081,8142,8624,9139,9843]
+
+func draw_treetops():
+	if stage>1: return
+	var origin:=screen_pos(Vector2.ZERO)
+	if origin.y < -55: return
+	var centers:Array=CEDARS if stage==0 else [7415]
+	for x in centers:
+		var cx:float=origin.x+x
+		if cx < -76 or cx>556: continue
+		var variant:int=(x%2 if stage==0 else 2)
+		var dest:=Rect2(cx-76,origin.y-(79 if stage==1 else 63),152,124)
+		draw_texture_rect_region(CROWNS,dest,Rect2(152*variant,0,152,124))
+
 func draw_landscape():
 	stage_stamp("sky",Vector2.ZERO)
 	var tremor:=cinematic_tremor()
@@ -1583,6 +1600,8 @@ func draw_landscape():
 		var r:=region(data.art[n])
 		var x:=fposmod(roundf(camera.x*.5*[.10,.24,.42][i]),r.size.x)
 		var y:=roundf(camera.y*.5*[.055,.13,.25][i])
+		# These two forests include background trunks extending past the atlas.
+		if stage<2: y=maxf(0,y)
 		stage_stamp(n,Vector2(-x,-y)+tremor*.3)
 		stage_stamp(n,Vector2(r.size.x-x,-y)+tremor*.3)
 	if stage==4 and arena_active and not arena_won:
@@ -1601,6 +1620,7 @@ func draw_landscape():
 		for i in range(first,last+1):
 			var n:="tile%d"%i
 			atlas_stamp(ground_atlas,data.ground,n,screen_pos(Vector2(i*960,0)))
+		draw_treetops()
 		for r in pools:
 			if r.end.x<camera.x-30 or r.position.x>camera.x+1000: continue
 			for k in range(0,int(r.size.x/2),40):
@@ -2242,10 +2262,11 @@ func test_grove_recovery():
 	grove.room=1
 	grove.setup(self)
 	assert(grove.rule==grove.RELAY)
+	grove.progress=1
 	grove.timer=.01
 	grove.step(self,.02)
 	while grove.travel!="": process_game(1.0/120)
-	assert(grove.retries==1 and grove.timer==0 and grove.foot==0)
+	assert(grove.retries==1 and grove.timer==0 and grove.foot==0 and grove.progress==0)
 	player.y=458
 	grove.step(self,.01)
 	while grove.travel!="": process_game(1.0/120)
@@ -2333,7 +2354,39 @@ func test_jump_input():
 		qa_traversal=false
 	print("PASS touch, duplicate mouse, double jump, no queued third jump, deliberate entry")
 
+func test_sequence_recovery():
+	load_stage(0)
+	effect=""
+	grove.active=true
+	qa_traversal=true
+	for fall in [false,true]:
+		grove.setup(self)
+		var first:Dictionary=grove.pads[1]
+		first.kind=grove.CRACK
+		qa_grove()
+		assert(grove.progress==1 and grove.foot==1)
+		qa_axis=0
+		for tick in range(150):
+			process_game(1.0/120)
+			if first.gone: break
+		assert(first.gone and grove.progress==1)
+		if fall:
+			for tick in range(170): process_game(1.0/120)
+			assert(grove.foot==1 and grove.progress==1 and not first.gone)
+			assert(grove.instruction()=="Pouse na base 2")
+		# Press jump directly after collapse, or after returning from spikes.
+		for tick in range(130):
+			qa_axis=1 if player.x<338 else 0
+			jump_request=tick==0
+			process_game(1.0/120)
+			if grounded: break
+		assert(grove.foot==2 and grove.progress==2 and grove.instruction()=="Pouse na base 3")
+	qa_axis=0
+	qa_traversal=false
+	print("PASS 1 -> 2 after collapse and after spike recovery")
+
 func run_qa():
+	test_sequence_recovery()
 	test_jump_input()
 	test_grove_recovery()
 	test_crossings()

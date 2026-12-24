@@ -119,7 +119,7 @@ func advance(g,dt:float):
 			"enter":
 				active=true
 				setup(g)
-			"retry": reset(g)
+			"retry": recover(g)
 			"next":
 				room+=1
 				setup(g)
@@ -174,6 +174,24 @@ func setup(g):
 
 func toggle(i:int):
 	lights^=(7<<(i-1))>>1 & 31
+
+# Restore physical surfaces separately from the puzzle state. Only an
+# expired timer starts a timed sequence over. A solved exit stays open.
+func recover(g):
+	var saved_progress:=progress
+	var saved_lights:=lights
+	var saved_timer:=timer
+	var expired:=rule in [RELAY,RUSH] and not solved() and timer<=0
+	reset(g)
+	if expired: return
+	progress=saved_progress
+	lights=saved_lights
+	timer=saved_timer
+	if progress>0 and rule not in [LINKS,MATCH]:
+		foot=path[progress-1]
+		var pad:=pads[foot]
+		g.player=Vector2(pad.x,pad.y-17)
+		if not solved(): g.face=1 if pads[path[progress]].x>pad.x else -1
 
 func reset(g):
 	age=0
@@ -292,7 +310,8 @@ func step(g,dt:float):
 		g.velocity.y=0
 		g.grounded=true
 		foot=i
-		if pad.kind==CRACK and pad.age<0: pad.age=0
+		# A recovered pad is stable until the player takes off.
+		if pad.kind==CRACK and pad.age<0 and previous!=i: pad.age=0
 		if previous!=i:
 			g.land=.047
 			g.stretch=Vector2(1.38,.64)
@@ -305,7 +324,7 @@ func step(g,dt:float):
 	if g.player.y>450:
 		retries+=1
 		g.sfx("hurt")
-		reason="Espinhos! Pouse nas bases para atravessar."
+		reason="Espinhos! O progresso da sala foi mantido." if progress>0 or rule in [LINKS,MATCH] else "Espinhos! Pouse nas bases para atravessar."
 		begin(g,"retry")
 		return
 	g.update_tongue(dt)
@@ -430,6 +449,15 @@ const STEM = [Rect2(191,105,18,54),Rect2(147,105,13,45),Rect2(177,105,14,42),Rec
 func terrain_piece(g,src:Rect2,at:Vector2):
 	g.draw_texture_rect_region(g.ground_atlas,Rect2(at.round(),src.size),src)
 
+func instruction() -> String:
+	if solved():
+		if foot==6: return "BAIXO para voltar à trilha" if room==3 else "BAIXO para a próxima sala"
+		return "Raiz solta! Vá até a toca  >>"
+	if rule in [MATCH,LINKS,MEMORY]: return HINTS[rule]
+	if rule==RETURN and path[progress]==0: return "Volte à base inicial, à esquerda"
+	var action:="Use a língua na flor %d" if uses_tongue() else "Pouse na base %d"
+	return (action % (progress+1))+("  •  Contra o tempo" if rule in [RELAY,RUSH] else "")
+
 func draw(g):
 	# The same parallax, light and palette continue behind the roots.
 	for i in range(8):
@@ -479,6 +507,8 @@ func draw(g):
 		else:
 			g.line_label("+" if lit else "?" if hidden else str(path.find(i)+1),q+Vector2(0,4),11,col,1)
 		if next:
+			if pad.gone: g.line_label("...",q+Vector2(0,22),10,g.CREAM,1)
+			elif not uses_tongue(): g.pixel(p-Vector2(half,1),Vector2(half*2,1),g.GOLD)
 			for j in range(4): g.pixel(q+Vector2(j-4,-20+j),Vector2(9-2*j,1),g.GOLD)
 	if gate==0 and room in [1,2] and age<5 and not solved():
 		g.line_label("Barro desliza. Freie antes da borda" if room==1 else "Madeira rachada cai. Pule rápido",Vector2(240,74),10,g.CREAM,1,true)
@@ -486,5 +516,5 @@ func draw(g):
 	for j in range(4):
 		var done:bool=j<room or (j==room and solved())
 		g.ui_disk(Vector2(31+j*8,47),3,g.ui_color("leaf") if done else g.ui_color("deep"))
-	g.line_label("%02d/09  •  %d/4    "%[gate+1,room+1]+(("BAIXO para voltar à trilha" if room==3 else "BAIXO para a próxima sala") if solved() and foot==6 else "Raiz solta! Vá até a toca  >>" if solved() else HINTS[rule]),Vector2(254,51),10,g.CREAM,1)
+	g.line_label("%02d/09  •  %d/4    "%[gate+1,room+1]+instruction(),Vector2(254,51),10,g.CREAM,1)
 	if timer>0: g.pixel(Vector2(58,55),Vector2(364*timer/limit,2),g.GOLD)
