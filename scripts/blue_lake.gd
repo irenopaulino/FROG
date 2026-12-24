@@ -313,8 +313,11 @@ func update_map(dt: float):
 		sfx("hop")
 		if map_queued and map_current == map_target: map_play()
 
+var grove = preload("res://scripts/groves.gd").new()
+
 func load_stage(index: int, only_boss := false):
 	stage = clampi(index,0,4)
+	grove = preload("res://scripts/groves.gd").new()
 	effect = ""
 	data = campaign[stage]
 	art = load(ROOT+"art%d.png"%stage)
@@ -489,7 +492,7 @@ func process_game(dt: float):
 		coyote = .11
 		jumps = 0
 	else: coyote = maxf(0,coyote-dt)
-	var pond := water_at(player)
+	var pond := Rect2() if grove.active else water_at(player)
 	var swim := pond.size != Vector2.ZERO
 	if swim != swimming:
 		burst(player,16,BLUE,130)
@@ -506,7 +509,7 @@ func process_game(dt: float):
 			velocity.x = a*255
 	else:
 		velocity.y = minf(1050,velocity.y+1900*dt)
-		if knock<=0: velocity.x = a*350
+		if knock<=0: velocity.x = grove.motion(self,a,dt) if grove.active else a*350
 	if knock<=0 and jump_buffer>0 and (grounded or coyote>0 or jumps<2 or swim):
 		var second := not grounded and coyote<=0 and not swim and jumps>=1
 		velocity.y = -635 if second else -680
@@ -525,8 +528,15 @@ func process_game(dt: float):
 		stretch = Vector2(.78,1.31)
 		sfx("hop")
 	if not grounded and coyote<=0 and jumps==0 and not swim: jumps=1
+	if grove.active:
+		grove.step(self,dt)
+		return
 	if not arena_active: step_canopy(dt)
+	var prior_x:=player.x
 	move_frog(dt)
+	if prior_x<grove.entrance() and player.x>=grove.entrance():
+		grove.enter_if_needed(self)
+		if grove.active: return
 	update_food(dt)
 	update_tongue(dt)
 	if not arena_active: update_enemies(dt)
@@ -853,7 +863,9 @@ func update_tongue(dt: float):
 		tongue_angle=-.12 if face>0 else PI+.12
 		var mx=player+Vector2(face*18,-2)
 		var best:=190.0
+		if grove.active: grove.aim(self,mx)
 		for b in flies:
+			if grove.active: break
 			var v: Vector2=b.pos-mx
 			var d:=v.length()
 			if b.alive and d<best and (b.pos.x-player.x)*face>-22 and absf(v.y)<140:
@@ -869,6 +881,9 @@ func update_tongue(dt: float):
 	var origin:=player+Vector2(face*18,-2)
 	tongue_tip=origin+Vector2.from_angle(tongue_angle)*length
 	if tongue_hit or u>=.75: return
+	if grove.active:
+		grove.hit(self,origin)
+		return
 	for b in flies:
 		if b.alive and Geometry2D.get_closest_point_to_segment(b.pos,origin,tongue_tip).distance_to(b.pos)<17:
 			b.alive=false
@@ -1323,6 +1338,24 @@ func _input(event):
 func result_primary():
 	if mode=="win":
 		open_map(stage,mini(4,stage+1))
+	elif grove.gate>0 and not arena_active:
+		# Retry keeps completed groves, collected insects and the running clock.
+		mode="game"
+		hp=3
+		player=checkpoint
+		camera=Vector2(clampf(player.x-400,0,arena_start),clampf(player.y-315,-340,120))
+		velocity=Vector2.ZERO
+		grounded=true
+		swimming=false
+		perch=-1
+		invuln=2
+		knock=0
+		tongue=0
+		jump_buffer=0
+		jump_request=false
+		lick_request=false
+		particles.clear()
+		touch_points.clear()
 	else: load_stage(stage,boss_only)
 
 func click(p: Vector2,index: int):
@@ -1552,49 +1585,53 @@ func draw_landscape():
 				var w:=6+maxf(0,82-y)*.05
 				pixel(Vector2(xx-w,y),Vector2(2*w,1),Color("#496273"))
 				pixel(Vector2(xx-w+1,y),Vector2(3,1),Color("#819097"))
-	var first:=maxi(0,int(camera.x/960))
-	var last:=mini(data.ground.size()-1,first+1)
-	for i in range(first,last+1):
-		var n:="tile%d"%i
-		atlas_stamp(ground_atlas,data.ground,n,screen_pos(Vector2(i*960,0)))
-	for r in pools:
-		if r.end.x<camera.x-30 or r.position.x>camera.x+1000: continue
-		for k in range(0,int(r.size.x/2),40):
-			var q:=screen_pos(Vector2(r.position.x+k*2+12,r.position.y+4))
-			pixel(q+Vector2(roundf(sin(clock*1.4+k)*3),0),Vector2(10,1),Color("#81a6a0"))
-	if not arena_active:
-		draw_canopy()
-		draw_crossings()
-	# The arena limits remain collision boundaries; no generic wooden posts.
-	# Signal the locked exit with the biome's own glow and boss emblem.
-	if arena_active and not arena_won:
-		var p:=screen_pos(Vector2(arena_end-36,402))
-		var accent:=ui_color("rusLit")
-		for j in range(8):
-			var y:=p.y-9-j*8
-			var alpha:=.25+.23*sin(clock*4+j)
-			pixel(Vector2(p.x-1,y),Vector2(2,5),Color(accent,alpha))
-		ui_icon("danger",p-Vector2(0,50),1,accent)
-	if arena_won:
-		draw_exit_marker(screen_pos(Vector2(arena_end-40,402)))
-	for b in flies:
-		if not b.alive or b.pos.x<camera.x-50 or b.pos.x>camera.x+1010: continue
-		var p:=screen_pos(b.pos)
-		if stage==2:
-			draw_circle(p+Vector2(0,1),8,Color(1,.84,.28,.13))
-			draw_circle(p+Vector2(0,1),4,Color(1,.84,.28,.20))
-		center_stamp(art,data.art,"bug%d"%(int(clock*14+b.p)%2),p)
-	if not arena_active:
-		for e in enemies:
-			if e.dead or e.pos.x<camera.x-160 or e.pos.x>camera.x+1120: continue
-			var p:=screen_pos(e.pos)
-			if e.kind=="pike" and swimming and absf(player.x-e.pos.x)<235:
-				line_label("!",p-Vector2(0,19),13,GOLD,1,true)
-			elif e.phase==1:
-				aim_marker(screen_pos(e.target if e.kind in ["hawk","eagle","owl","crow","wasp"] else e.pos+Vector2(e.dir*65,0)),7)
-				line_label("!",p-Vector2(0,19),13,GOLD,1,true)
-			center_stamp(art,data.art,"enemy_%s_%d"%[e.kind,int(clock*12)%6],p,Vector2.ONE,e.dir<0)
-	else: draw_boss()
+	if grove.active:
+		grove.draw(self)
+	else:
+		var first:=maxi(0,int(camera.x/960))
+		var last:=mini(data.ground.size()-1,first+1)
+		for i in range(first,last+1):
+			var n:="tile%d"%i
+			atlas_stamp(ground_atlas,data.ground,n,screen_pos(Vector2(i*960,0)))
+		for r in pools:
+			if r.end.x<camera.x-30 or r.position.x>camera.x+1000: continue
+			for k in range(0,int(r.size.x/2),40):
+				var q:=screen_pos(Vector2(r.position.x+k*2+12,r.position.y+4))
+				pixel(q+Vector2(roundf(sin(clock*1.4+k)*3),0),Vector2(10,1),Color("#81a6a0"))
+		if not arena_active:
+			draw_canopy()
+			draw_crossings()
+			grove.marker(self)
+		# The arena limits remain collision boundaries; no generic wooden posts.
+		# Signal the locked exit with the biome's own glow and boss emblem.
+		if arena_active and not arena_won:
+			var p:=screen_pos(Vector2(arena_end-36,402))
+			var accent:=ui_color("rusLit")
+			for j in range(8):
+				var y:=p.y-9-j*8
+				var alpha:=.25+.23*sin(clock*4+j)
+				pixel(Vector2(p.x-1,y),Vector2(2,5),Color(accent,alpha))
+			ui_icon("danger",p-Vector2(0,50),1,accent)
+		if arena_won:
+			draw_exit_marker(screen_pos(Vector2(arena_end-40,402)))
+		for b in flies:
+			if not b.alive or b.pos.x<camera.x-50 or b.pos.x>camera.x+1010: continue
+			var p:=screen_pos(b.pos)
+			if stage==2:
+				draw_circle(p+Vector2(0,1),8,Color(1,.84,.28,.13))
+				draw_circle(p+Vector2(0,1),4,Color(1,.84,.28,.20))
+			center_stamp(art,data.art,"bug%d"%(int(clock*14+b.p)%2),p)
+		if not arena_active:
+			for e in enemies:
+				if e.dead or e.pos.x<camera.x-160 or e.pos.x>camera.x+1120: continue
+				var p:=screen_pos(e.pos)
+				if e.kind=="pike" and swimming and absf(player.x-e.pos.x)<235:
+					line_label("!",p-Vector2(0,19),13,GOLD,1,true)
+				elif e.phase==1:
+					aim_marker(screen_pos(e.target if e.kind in ["hawk","eagle","owl","crow","wasp"] else e.pos+Vector2(e.dir*65,0)),7)
+					line_label("!",p-Vector2(0,19),13,GOLD,1,true)
+				center_stamp(art,data.art,"enemy_%s_%d"%[e.kind,int(clock*12)%6],p,Vector2.ONE,e.dir<0)
+		else: draw_boss()
 	for p in particles:
 		pixel(screen_pos(p.pos),Vector2(2 if p.t>.25 else 1,1),p.col)
 	if tongue>0:
@@ -1710,7 +1747,7 @@ func draw_hud():
 			var at:=Vector2(385+i*15,16)
 			ui_disk(at,5,ui_color("leaf") if i<stage else ui_color("honey") if i==stage else ui_color("deep"))
 			if i<stage: ui_icon("check",at,1,ui_color("ink"),false)
-		ui_bar(Rect2(380,23,86,3),clampf(player.x/arena_end,0,1),[ui_color("leaf")])
+		ui_bar(Rect2(380,23,86,3),clampf((grove.saved.player.x if grove.active else player.x)/arena_end,0,1),[ui_color("leaf")])
 
 func heart(at: Vector2,color: Color,scale: float):
 	var shape:=PackedVector2Array([Vector2(-6,-3),Vector2(-3,-6),Vector2(0,-3),Vector2(3,-6),Vector2(6,-3),Vector2(6,0),Vector2(0,6),Vector2(-6,0)])
@@ -2148,7 +2185,78 @@ func test_crossings():
 	qa_axis=0
 	print("PASS crossings: 15 clean jumps, 15 hazard contacts, 3 flower launches")
 
+# Drive the same controls as a player, including auto-aim and slippery takeoffs.
+func qa_grove():
+	var current:int=grove.room
+	var target_pad:=6
+	if not grove.solved():
+		if grove.rule in [grove.LINKS,grove.MATCH]:
+			# Search the 5-bit switch space independently of level generation.
+			for mask in range(1,32):
+				var result:int=grove.lights
+				var first:=-1
+				for i in range(5):
+					if mask & (1<<i):
+						result^=[3,7,14,28,24][i]
+						if first<0: first=i+1
+				if result==grove.goal:
+					target_pad=first
+					break
+		else: target_pad=grove.path[grove.progress]
+	var step_index:=clampi(target_pad,grove.foot-1,grove.foot+1)
+	var dest:float=grove.pads[step_index].x
+	if step_index==grove.foot:
+		qa_axis=0
+		lick_request=true
+		for tick in range(30): process_game(1.0/120)
+		return
+	for tick in range(180):
+		qa_axis=signf(dest-player.x) if absf(dest-player.x)>2 else 0.0
+		jump_request=tick==0 or tick==36
+		process_game(1.0/120)
+		if not grove.active or current!=grove.room or grounded: return
+
+func test_grove_recovery():
+	load_stage(2)
+	effect=""
+	player.x=grove.entrance()
+	grove.enter_if_needed(self)
+	grove.gate=2
+	grove.room=1
+	grove.setup(self)
+	assert(grove.rule==grove.RELAY)
+	grove.timer=.01
+	grove.step(self,.02)
+	assert(grove.retries==1 and grove.timer==0 and grove.foot==0)
+	player.y=458
+	grove.step(self,.01)
+	assert(grove.retries==2 and hp==3 and grove.room==1)
+	grove.pads[1].kind=grove.MUD
+	grove.foot=1
+	velocity.x=350
+	assert(grove.motion(self,0,1.0/120)>340)
+	grove.reset(self)
+	var pad:Dictionary=grove.pads[2]
+	pad.kind=grove.CRACK
+	player=Vector2(pad.x,pad.y-17)
+	for i in range(120):
+		velocity.y+=1900.0/120
+		grove.step(self,1.0/120)
+		if pad.gone: break
+	assert(pad.gone and not grounded)
+	player=Vector2(60,381)
+	velocity=Vector2.ZERO
+	for i in range(90): grove.step(self,1.0/120)
+	assert(not pad.gone and pad.age<0)
+	grove.active=false
+	mode="lose"
+	hp=0
+	result_primary()
+	assert(mode=="game" and hp==3 and player==checkpoint and grove.gate==2)
+	print("PASS groves: mud, timer, spikes, collapse, recovery, retry")
+
 func run_qa():
+	test_grove_recovery()
 	test_crossings()
 	test_canopy()
 	print("BLUE LAKE TALES QA")
@@ -2219,7 +2327,17 @@ func run_qa():
 		qa_axis=1.0
 		var max_x:=player.x
 		var stuck:=0
+		var moves:=0
 		for j in range(24000):
+			if grove.active:
+				if grove.age==0:
+					queue_redraw()
+					await get_tree().process_frame
+				moves+=1
+				if moves>800: break
+				qa_grove()
+				continue
+			qa_axis=1.0
 			# No combat damage during this separate geometry test.
 			invuln=5
 			if j%42==0 or (swimming and j%25==0): jump_request=true
@@ -2234,8 +2352,8 @@ func run_qa():
 		qa_axis=0
 		queue_redraw()
 		await get_tree().process_frame
-		print("  route stage ",i+1,": ",int(max_x),"/",int(arena_start)," arena=",arena_active)
-		assert(arena_active)
+		print("  route stage ",i+1,": ",int(max_x),"/",int(arena_start)," arena=",arena_active," seconds=",elapsed," moves=",moves)
+		assert(arena_active and grove.gate==9)
 		# Continue in campaign mode so victory actually unlocks the next stage.
 		venom=0
 		effect=""

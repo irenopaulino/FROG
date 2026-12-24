@@ -22,3 +22,11 @@ Cinco percursos de três trechos, cinco arenas, 3 pontos de vida; velocidades do
 Teste automatizado: cinco botões e áreas de toque, comandos simultâneos, pausa, todos os cinco percursos com colisão e salto (invulnerabilidade apenas nessa verificação geométrica), captura de insetos, recarga e consumo do veneno em todas as arenas, conclusão dos chefes e retorno ao mapa. Executado na Godot 4.8. Não substitui playtest humano nem teste de desempenho em Android. A migração preserva os atlas e o layout de fases; comportamentos e efeitos foram reimplementados em GDScript, então não se afirma equivalência visual/quadro a quadro.
 
 O preset Web usa exportação de thread única. Instale os templates da versão da Godot utilizada antes de exportar executáveis ou Web.
+
+## Clareiras de precisão (Godot)
+Cada fase tem nove entradas obrigatórias, com quatro salas por entrada. O portal dourado marca o ponto de entrada em qualquer altura, inclusive na água. Atravessar as quatro salas devolve o sapo à mesma posição e velocidade, com breve proteção. Na sala, pouse na base da direita depois de abrir a saída. Espinhos ou tempo esgotado reiniciam só a sala. Após concluir uma clareira, o botão de tentar novamente após derrota no percurso mantém as clareiras concluídas nessa partida e retoma o último checkpoint. Voltar ao menu não salva as clareiras. Os saves antigos de arena continuam valendo.
+
+- Barro brilhante mantém impulso por alguns instantes. As tábuas rachadas têm uma barra de tempo e reaparecem após cair. As bases azuis oscilam verticalmente.
+- Números indicam a ordem dos pousos. Flores pedem a língua. Na memória, volte à primeira base para rever os números. Nas corridas o relógio começa no primeiro acerto.
+- Nos puzzles de luz, cada flor inverte a si mesma e as vizinhas imediatas. Acenda todas ou reproduza os pontos acima das flores. Na extremidade só há uma vizinha.
+- A validação com `--qa` percorre as 180 salas com comandos simulados a 120 Hz e resolve as luzes por busca. O cronômetro da rota inclui as salas e exclui o chefe. A simulação conhece as sequências e usa proteção contra inimigos na travessia. Os tempos não medem a duração da primeira partida humana.
