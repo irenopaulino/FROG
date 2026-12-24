@@ -340,6 +340,7 @@ func load_stage(index: int, only_boss := false):
 		patrols.append([["hawk","hawk","owl","wasp","crow"][stage],x,x-90,x+90,175])
 	for e in patrols:
 		enemies.append({"kind":e[0],"pos":Vector2(e[1],e[4]),"home":float(e[4]),"lo":float(e[2]),"hi":float(e[3]),"dir":-1,"phase":0,"t":0.0,"dead":false,"target":Vector2.ZERO})
+	build_canopy()
 	arena_start = data.arenaStart
 	arena_end = data.arenaRight
 	player = Vector2(105,398)
@@ -523,6 +524,7 @@ func process_game(dt: float):
 		stretch = Vector2(.78,1.31)
 		sfx("hop")
 	if not grounded and coyote<=0 and jumps==0 and not swim: jumps=1
+	if not arena_active: step_canopy(dt)
 	move_frog(dt)
 	update_food(dt)
 	update_tongue(dt)
@@ -539,7 +541,7 @@ func process_game(dt: float):
 		grounded = true
 	if hp<=0: return
 	update_boss(dt)
-	var target := Vector2(arena_start if arena_active else clampf(player.x-460+face*60,0,arena_start),0 if arena_active else clampf(player.y-315,-140,120))
+	var target := Vector2(arena_start if arena_active else clampf(player.x-460+face*60,0,arena_start),0 if arena_active else clampf(player.y-315,-340,120))
 	camera = camera.lerp(target,1-exp(-dt*8.5))
 
 func water_at(p: Vector2) -> Rect2:
@@ -547,6 +549,131 @@ func water_at(p: Vector2) -> Rect2:
 		if p.x>=r.position.x and p.x<r.end.x and p.y+5>=r.position.y-(3 if swimming else 0) and p.y+5<=r.end.y:
 			return r
 	return Rect2()
+
+# Distances between landing centers. The low route remains playable after a miss.
+const CANOPY_GAPS = [
+	[[208,236],[224,262,208],[245,326,222,268]],
+	[[212,256],[245,310,230],[315,228,344,238]],
+	[[230,320],[330,245,360],[354,232,378,250]],
+	[[285,336],[358,258,382],[360,284,386,322]],
+	[[312,356],[370,310,398],[386,338,405,362]]
+]
+const CANOPY_STARTS = [[470,8760,15725],[3134,8930,15310],[2912,8634,15672],[2995,9082,15755],[3460,9139,15519]]
+var canopy: Array[Dictionary]=[]
+var perch := -1
+var chain_start := -1
+var chain_last := -1
+
+func build_canopy():
+	canopy.clear()
+	perch=-1
+	chain_start=-1
+	chain_last=-1
+	for section in range(3):
+		var x: float=CANOPY_STARTS[stage][section]
+		var gaps: Array=CANOPY_GAPS[stage][section]
+		for j in range(gaps.size()+1):
+			if j>0: x+=gaps[j-1]
+			var y: float=[[118,84,128],[126,80,114,74],[120,78,132,92,126]][section][j]
+			var width:=128-stage*14-section*10
+			var edge:=j==0 or j==gaps.size()
+			canopy.append({"x":x,"y":y,"base":y,"width":112 if edge else width,
+				"first":j==0,"last":j==gaps.size(),"age":-1.0,"gone":false,"paid":false,
+				"kind":0 if edge else stage,"phase":float(section+j)*1.7})
+
+func step_canopy(dt: float):
+	for i in range(canopy.size()):
+		var ledge:=canopy[i]
+		if absf(player.x-ledge.x)>1150 and ledge.age<0: continue
+		var prior: float=ledge.y
+		if ledge.age>=0:
+			ledge.age+=dt
+			if ledge.age>=2.4:
+				ledge.age=-1.0
+				ledge.gone=false
+				ledge.y=ledge.base
+		match ledge.kind:
+			1:
+				if ledge.age>=0:
+					ledge.y=ledge.base+maxf(0,ledge.age-.28)*94
+					ledge.gone=ledge.age>.93
+			3: ledge.y=ledge.base+sin(clock*2.65+ledge.phase)*23
+			4: ledge.gone=ledge.age>.46
+		if perch==i and grounded:
+			if ledge.gone:
+				grounded=false
+				perch=-1
+			else: player.y+=ledge.y-prior
+
+func land_canopy(old: Vector2):
+	perch=-1
+	if velocity.y<0 or arena_active or player.y>210: return
+	for i in range(canopy.size()):
+		var ledge:=canopy[i]
+		if ledge.gone or absf(player.x-ledge.x)>=ledge.width*.5+10: continue
+		if old.y+17>ledge.y+1 or player.y+17<ledge.y: continue
+		player.y=ledge.y-17
+		velocity.y=0
+		grounded=true
+		perch=i
+		if ledge.kind in [1,4] and ledge.age<0: ledge.age=0.0
+		if ledge.first: chain_start=i
+		elif i!=chain_last and i!=chain_last+1: chain_start=-1
+		chain_last=i
+		if ledge.last and chain_start>=0 and not ledge.paid:
+			ledge.paid=true
+			burst(player,14,GOLD,130)
+			for j in range(3):
+				var pos:=player+Vector2(44+j*42,-37-22*(j%2))
+				flies.append({"base":pos,"pos":pos,"p":j*2.1,"alive":true,"arena":false,"respawn":0.0,"slot":-1})
+		return
+
+func draw_canopy():
+	for i in range(canopy.size()):
+		var ledge:=canopy[i]
+		if ledge.x<camera.x-80 or ledge.x>camera.x+1040: continue
+		var p:=screen_pos(Vector2(ledge.x,ledge.y))
+		var half:=int(ledge.width/4)
+		var rim: Color=[Color("a4d562"),Color("95b975"),Color("93ccbb"),Color("f7afaf"),Color("dfb879")][stage]
+		if ledge.age>=0: rim=Color("ff915e")
+		for side in [-1,1]:
+			var x: float=p.x+side*(half-4)
+			pixel(Vector2(x-1,0),Vector2(3,maxf(0,p.y)),INK)
+			pixel(Vector2(x,0),Vector2(1,maxf(0,p.y)),Color("92714d") if stage==4 else Color("628556"))
+			if stage!=4:
+				pixel(Vector2(x-3,p.y-13),Vector2(4,2),rim)
+				pixel(Vector2(x+1,p.y-16),Vector2(3,2),Color("638e59"))
+		if ledge.gone: continue
+		pixel(p+Vector2(-half,0),Vector2(half*2,6),INK)
+		pixel(p+Vector2(2-half,2),Vector2(half*2-4,3),Color("875640"))
+		pixel(p+Vector2(1-half,0),Vector2(half*2-2,2),rim)
+		for x in range(5-half,half-2,8):
+			pixel(p+Vector2(x,2),Vector2(3,1),Color("c88b58"))
+		if ledge.first:
+			# Mark the double-jump entry, including from the lower path.
+			for rise in [10,16]:
+				for n in range(4):
+					for side in [-1,1]:
+						pixel(p+Vector2(side*n-1,rise+n),Vector2(2,2),GOLD)
+		if stage==2:
+			for side in [-1,1]:
+				var light:=p+Vector2(side*(half-4),-4)
+				draw_circle(light,5,Color(1,.83,.32,.14))
+				pixel(light-Vector2.ONE,Vector2(2,2),GOLD)
+		if ledge.kind==1:
+			for side in [-1,1]:
+				pixel(p+Vector2(side*(half-4)-3,-2),Vector2(6,2),rim)
+			pixel(p+Vector2(-1,0),Vector2(3,2),INK)
+		if ledge.kind==3:
+			for x in range(3-half,half-2,7):
+				pixel(p+Vector2(x,-2),Vector2(4,2),rim)
+				pixel(p+Vector2(x+1,-3),Vector2(2,2),GOLD)
+		if ledge.kind==4:
+			for j in range(3): pixel(p+Vector2(j%2*2,j*2),Vector2(2,2),INK)
+		if ledge.last and not ledge.paid:
+			for j in range(3): pixel(p+Vector2(j*6-7,-7),Vector2(3,3),GOLD)
+		elif chain_start>=0 and i>=chain_start and i<=chain_last:
+			pixel(p+Vector2(-2,2),Vector2(4,2),GOLD)
 
 func move_frog(dt: float):
 	var old := player
@@ -571,6 +698,10 @@ func move_frog(dt: float):
 		elif not (stage==4 and r.size.y<40) and velocity.y<0 and old.y-17>=r.end.y-1 and player.y-17<=r.end.y:
 			player.y=r.end.y+17
 			velocity.y=0
+	land_canopy(old)
+	if (grounded and perch<0) or swimming:
+		chain_start=-1
+		chain_last=-1
 	if grounded and not was and vy>90:
 		land=.047
 		pose=.047
@@ -586,7 +717,7 @@ func move_frog(dt: float):
 func update_checkpoint():
 	# Each repeated section receives safe checkpoints on actually reached surfaces.
 	if arena_active: return
-	if grounded and player.x>checkpoint.x+2150 and not swimming:
+	if grounded and perch<0 and player.x>checkpoint.x+2150 and not swimming:
 		if stage==4 or player.y<465:
 			checkpoint=player
 
@@ -1331,6 +1462,7 @@ func draw_landscape():
 		for k in range(0,int(r.size.x/2),40):
 			var q:=screen_pos(Vector2(r.position.x+k*2+12,r.position.y+4))
 			pixel(q+Vector2(roundf(sin(clock*1.4+k)*3),0),Vector2(10,1),Color("#81a6a0"))
+	if not arena_active: draw_canopy()
 	# The arena limits remain collision boundaries; no generic wooden posts.
 	# Signal the locked exit with the biome's own glow and boss emblem.
 	if arena_active and not arena_won:
@@ -1835,7 +1967,45 @@ func draw_effect():
 				if t>=5.65:
 					line_label("THE END",Vector2(240,232),26,GOLD,1,true)
 
+func test_canopy():
+	for k in range(5):
+		load_stage(k)
+		effect=""
+		qa_traversal=true
+		enemies.clear()
+		var before:=flies.size()
+		for i in range(canopy.size()):
+			var l:=canopy[i]
+			if l.first:
+				var floor_y:=500.0
+				for r in terrain:
+					if r.position.x<=l.x and r.end.x>=l.x: floor_y=minf(floor_y,r.position.y)
+				player=Vector2(l.x,floor_y-17)
+				grounded=true
+				velocity=Vector2.ZERO
+				perch=-1
+			var dx: float=l.x-player.x
+			for t in range(205):
+				qa_axis=1 if player.x<l.x-2 else 0
+				jump_request=t==0 or (t==43 and (dx>210 or l.first))
+				process_game(1.0/120)
+				if grounded: break
+			assert(perch==i)
+			if l.last: assert(l.paid)
+		assert(flies.size()==before+9)
+		if k in [1,4]:
+			var pad:=canopy[1]
+			pad.age=0.0
+			for tick in range(120): step_canopy(1.0/120)
+			assert(pad.gone)
+			for tick in range(180): step_canopy(1.0/120)
+			assert(not pad.gone and pad.y==pad.base)
+	qa_traversal=false
+	qa_axis=0
+	print("PASS canopy: 15 routes, 60 landings, rewards and platform recovery")
+
 func run_qa():
+	test_canopy()
 	print("BLUE LAKE TALES QA")
 	var previous_completed:=completed.duplicate()
 	completed=[]
