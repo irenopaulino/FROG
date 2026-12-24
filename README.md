@@ -23,10 +23,12 @@ Teste automatizado: cinco botões e áreas de toque, comandos simultâneos, paus
 
 O preset Web usa exportação de thread única. Instale os templates da versão da Godot utilizada antes de exportar executáveis ou Web.
 
-## Clareiras de precisão (Godot)
-Cada fase tem nove entradas obrigatórias, com quatro salas por entrada. O portal dourado marca o ponto de entrada em qualquer altura, inclusive na água. Atravessar as quatro salas devolve o sapo à mesma posição e velocidade, com breve proteção. Na sala, pouse na base da direita depois de abrir a saída. Espinhos ou tempo esgotado reiniciam só a sala. Após concluir uma clareira, o botão de tentar novamente após derrota no percurso mantém as clareiras concluídas nessa partida e retoma o último checkpoint. Voltar ao menu não salva as clareiras. Os saves antigos de arena continuam valendo.
+## Tocas de precisão (Godot)
+Cada fase tem nove tocas obrigatórias, com quatro salas por toca. A barreira bloqueia a trilha também pelo alto e pela água. Pouse junto à toca e aperte Baixo (S, seta para baixo ou botão de mergulho no celular). Cada solução solta uma raiz. Pouse na saída à direita e aperte Baixo para avançar. Depois de quatro raízes, a trilha reabre no mesmo ponto. As folhas cobrem a troca de sala e os controles são liberados após a abertura. Espinhos ou tempo esgotado reiniciam só a sala. Após concluir uma clareira, o botão de tentar novamente após derrota no percurso mantém as clareiras concluídas nessa partida e retoma o último checkpoint. Voltar ao menu não salva as clareiras. Os saves antigos de arena continuam valendo.
 
 - Barro brilhante mantém impulso por alguns instantes. As tábuas rachadas têm uma barra de tempo e reaparecem após cair. As bases azuis oscilam verticalmente.
 - Números indicam a ordem dos pousos. Flores pedem a língua. Na memória, volte à primeira base para rever os números. Nas corridas o relógio começa no primeiro acerto.
 - Nos puzzles de luz, cada flor inverte a si mesma e as vizinhas imediatas. Acenda todas ou reproduza os pontos acima das flores. Na extremidade só há uma vizinha.
 - A validação com `--qa` percorre as 180 salas com comandos simulados a 120 Hz e resolve as luzes por busca. O cronômetro da rota inclui as salas e exclui o chefe. A simulação conhece as sequências e usa proteção contra inimigos na travessia. Os tempos não medem a duração da primeira partida humana.
+
+O deslocamento usa uma animação curta de salto sem impulso físico. O pulo e o pulo duplo exigem dois comandos distintos. O teste automatizado inclui toque com evento de mouse duplicado, tentativa de terceiro salto e entrada manual.

@@ -63,6 +63,7 @@ var jumps := 0
 var coyote := 0.0
 var jump_buffer := 0.0
 var jump_request := false
+var last_touch_ms := -1000
 var lick_request := false
 var cooldown := 0.0
 var tongue := 0.0
@@ -435,6 +436,10 @@ func _physics_process(dt):
 	queue_redraw()
 
 func process_game(dt: float):
+	if grove.travel!="":
+		grove.advance(self,dt)
+		return
+	grove.returned=maxf(0,grove.returned-dt)
 	if effect != "":
 		effect_t += dt
 		if effect_t >= FX_LENGTH[effect]:
@@ -485,7 +490,7 @@ func process_game(dt: float):
 	cooldown = maxf(0,cooldown-dt)
 	var a := axis() if not locked() else 0.0
 	if a != 0 and tongue<=0: face = int(sign(a))
-	if jump_request and not locked(): jump_buffer = .13
+	if jump_request and not locked() and (grounded or jumps<2 or swimming): jump_buffer = .09
 	jump_request = false
 	jump_buffer = maxf(0,jump_buffer-dt)
 	if grounded:
@@ -513,6 +518,7 @@ func process_game(dt: float):
 	if knock<=0 and jump_buffer>0 and (grounded or coyote>0 or jumps<2 or swim):
 		var second := not grounded and coyote<=0 and not swim and jumps>=1
 		velocity.y = -635 if second else -680
+		grounded=false
 		land = 0
 		pose = .085
 		jumps = 2 if second else 1
@@ -521,12 +527,6 @@ func process_game(dt: float):
 		stretch = Vector2(.67,1.48)
 		burst(player+Vector2(0,14),9,LIME,135)
 		sfx("jump")
-	elif not swim and knock<=0 and grounded and a!=0 and land<=0:
-		velocity.y = -218
-		coyote = .26
-		pose = .055
-		stretch = Vector2(.78,1.31)
-		sfx("hop")
 	if not grounded and coyote<=0 and jumps==0 and not swim: jumps=1
 	if grove.active:
 		grove.step(self,dt)
@@ -534,9 +534,7 @@ func process_game(dt: float):
 	if not arena_active: step_canopy(dt)
 	var prior_x:=player.x
 	move_frog(dt)
-	if prior_x<grove.entrance() and player.x>=grove.entrance():
-		grove.enter_if_needed(self)
-		if grove.active: return
+	grove.block_path(self,prior_x)
 	update_food(dt)
 	update_tongue(dt)
 	if not arena_active: update_enemies(dt)
@@ -1293,6 +1291,11 @@ func pause_game():
 	update_music()
 
 func _input(event):
+	if event is InputEventMouseButton and event.pressed and (event.device==InputEvent.DEVICE_ID_EMULATION or Time.get_ticks_msec()-last_touch_ms<450): return
+	if event is InputEventScreenTouch:
+		last_touch_ms=Time.get_ticks_msec()
+		if event.pressed and touch_points.has(event.index): return
+	if mode=="game" and grove.travel!="": return
 	if event is InputEventKey and event.pressed and not event.echo:
 		var k=event.physical_keycode
 		if k==KEY_F: fullscreen();return
@@ -1323,7 +1326,8 @@ func _input(event):
 			if k in [KEY_ENTER,KEY_SPACE,KEY_R]: result_primary()
 			return
 		if mode!="game" or locked(): return
-		if k in [KEY_SPACE,KEY_Z,KEY_W,KEY_UP]: jump_request=true
+		if k in [KEY_DOWN,KEY_S]: grove.request_entry(self)
+		elif k in [KEY_SPACE,KEY_Z,KEY_W,KEY_UP]: jump_request=true
 		elif k in [KEY_X,KEY_J,KEY_K]: lick_request=true
 	if event is InputEventScreenTouch:
 		if event.pressed: click(event.position,event.index)
@@ -1395,8 +1399,11 @@ func click(p: Vector2,index: int):
 		return
 	if mode!="game" or locked(): return
 	if GAME_PAUSE.has_point(p): pause_game();return
-	touch_points[index]=p
 	var action:=control_at(p)
+	var held:=touch_action(action)
+	touch_points[index]=p
+	if held: return
+	if action=="down": grove.request_entry(self)
 	if action=="jump": jump_request=true
 	if action=="lick": lick_request=true
 
@@ -1548,6 +1555,7 @@ func _draw():
 				draw_hud()
 				draw_pads()
 			draw_effect()
+			grove.overlay(self)
 		if developer:
 			line_label("DEV  1-5 BOSS  F2 MAP  F3 RETRY  F4 ARENA  F5 VENOM",Vector2(7,267),8,CREAM)
 	top_buttons()
@@ -1643,6 +1651,10 @@ func draw_landscape():
 		var pose_index:=3 if swimming else 2 if land>0 else 0 if grounded else 1
 		var name:="frog%d"%(pose_index+(4 if poisonous() else 0))
 		var p:=screen_pos(player)
+		if grounded and absf(velocity.x)>30 and not swimming and not grove.active:
+			p.y-=roundf(4*absf(sin(clock*12)))
+		p.y+=grove.offset()
+		if grove.travel=="enter": p.x+=roundf((grove.entrance()-player.x)*.5*minf(1,grove.travel_time/.35))
 		if effect in ["victory","final","checkpoint"]:
 			var hop:=absf(sin(effect_t*PI*2))*12
 			center_stamp(art,data.art,"frog1" if hop>3 else "frog0",p-Vector2(0,hop),Vector2.ONE,face<0)
@@ -2187,6 +2199,9 @@ func test_crossings():
 
 # Drive the same controls as a player, including auto-aim and slippery takeoffs.
 func qa_grove():
+	if grove.solved() and grove.foot==6:
+		grove.request_entry(self)
+		return
 	var current:int=grove.room
 	var target_pad:=6
 	if not grove.solved():
@@ -2214,22 +2229,26 @@ func qa_grove():
 		qa_axis=signf(dest-player.x) if absf(dest-player.x)>2 else 0.0
 		jump_request=tick==0 or tick==36
 		process_game(1.0/120)
-		if not grove.active or current!=grove.room or grounded: return
+		if grove.travel!="" or not grove.active or current!=grove.room or grounded: return
 
 func test_grove_recovery():
 	load_stage(2)
 	effect=""
 	player.x=grove.entrance()
-	grove.enter_if_needed(self)
+	grounded=true
+	grove.request_entry(self)
+	while grove.travel!="": process_game(1.0/120)
 	grove.gate=2
 	grove.room=1
 	grove.setup(self)
 	assert(grove.rule==grove.RELAY)
 	grove.timer=.01
 	grove.step(self,.02)
+	while grove.travel!="": process_game(1.0/120)
 	assert(grove.retries==1 and grove.timer==0 and grove.foot==0)
 	player.y=458
 	grove.step(self,.01)
+	while grove.travel!="": process_game(1.0/120)
 	assert(grove.retries==2 and hp==3 and grove.room==1)
 	grove.pads[1].kind=grove.MUD
 	grove.foot=1
@@ -2255,7 +2274,67 @@ func test_grove_recovery():
 	assert(mode=="game" and hp==3 and player==checkpoint and grove.gate==2)
 	print("PASS groves: mud, timer, spikes, collapse, recovery, retry")
 
+func test_jump_input():
+	for inside in [false,true]:
+		load_stage(0)
+		enemies.clear()
+		effect=""
+		grounded=true
+		qa_traversal=true
+		qa_axis=0
+		player=Vector2(105,401)
+		if inside:
+			player=Vector2(grove.entrance(),307)
+			# Walking through the threshold cannot change scenes.
+			qa_axis=1
+			for n in range(30): process_game(1.0/120)
+			assert(not grove.active and grove.travel=="" and player.x<=grove.entrance()+34)
+			qa_axis=0
+			grove.request_entry(self)
+			assert(grove.travel=="enter" and not grove.active)
+			while grove.travel!="": process_game(1.0/120)
+			assert(grove.active and grove.room==0)
+			grove.request_entry(self)
+			assert(grove.travel=="")
+		var tap:=InputEventScreenTouch.new()
+		tap.index=5
+		tap.position=Vector2(440,228)
+		tap.pressed=true
+		_input(tap)
+		process_game(1.0/120)
+		assert(jumps==1 and velocity.y==-680)
+		var mouse:=InputEventMouseButton.new()
+		mouse.position=tap.position
+		mouse.button_index=MOUSE_BUTTON_LEFT
+		mouse.pressed=true
+		_input(mouse)
+		_input(tap)
+		for n in range(30): process_game(1.0/120)
+		assert(jumps==1 and velocity.y> -300)
+		tap.pressed=false
+		_input(tap)
+		tap.pressed=true
+		_input(tap)
+		process_game(1.0/120)
+		assert(jumps==2 and velocity.y==-635)
+		for n in range(140):
+			if not grounded and velocity.y>0:
+				tap.pressed=false
+				_input(tap)
+				tap.pressed=true
+				_input(tap)
+			process_game(1.0/120)
+			if grounded: break
+		assert(grounded and jump_buffer==0)
+		tap.pressed=false
+		_input(tap)
+		for n in range(20): process_game(1.0/120)
+		assert(grounded and jumps==0)
+		qa_traversal=false
+	print("PASS touch, duplicate mouse, double jump, no queued third jump, deliberate entry")
+
 func run_qa():
+	test_jump_input()
 	test_grove_recovery()
 	test_crossings()
 	test_canopy()
@@ -2329,6 +2408,9 @@ func run_qa():
 		var stuck:=0
 		var moves:=0
 		for j in range(24000):
+			if grove.travel!="":
+				while grove.travel!="": process_game(1.0/120)
+				continue
 			if grove.active:
 				if grove.age==0:
 					queue_redraw()
@@ -2340,7 +2422,10 @@ func run_qa():
 			qa_axis=1.0
 			# No combat damage during this separate geometry test.
 			invuln=5
-			if j%42==0 or (swimming and j%25==0): jump_request=true
+			if grove.ready(self):
+				click(Vector2(144,228),3)
+				touch_points.erase(3)
+			elif j%42==0 or (swimming and j%25==0): jump_request=true
 			process_game(1.0/120)
 			if arena_active: break
 			if player.x>max_x+4:

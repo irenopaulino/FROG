@@ -2,7 +2,7 @@ extends RefCounted
 
 # Each grove pauses the overworld. The same jump integrator and input buffer
 # drive both spaces. Only contact rules, camera and tongue targets change.
-const GATES = [1840,4780,5610]
+const GATES = [1740,5000,5920]
 const STEPS = 4
 const ORDER = 0
 const LICK = 1
@@ -26,9 +26,9 @@ const HEIGHTS = [
 	[280,338,394,336,276], [320,386,304,246,342]
 ]
 const HINTS = ["Pouse na ordem", "Use a língua na ordem", "Pouse antes que o tempo acabe",
-	"Língua troca a luz e as vizinhas. Acenda todas", "Pouse na ordem e volte ao início", "Use a língua antes que o tempo acabe",
+	"Língua muda vizinhas. Acenda todas", "Pouse na ordem e volte ao início", "Use a língua antes que o tempo acabe",
 	"Alterne pouso e língua nas flores", "Copie as luzes acima. A língua troca três",
-	"Memorize e pouse. Volte ao início para rever"]
+	"Memorize. Volte ao início para rever"]
 const DRY = 0
 const MUD = 1
 const CRACK = 2
@@ -49,22 +49,98 @@ var limit := 0.0
 var foot := -1
 var slip := 0.0
 var age := 0.0
-var fade := 0.0
 var crumble := 0.0
 var retries := 0
 
 func entrance() -> int:
 	return 6380*floori(gate/3.0)+GATES[gate%3]
 
-func enter_if_needed(g):
-	if gate>=9 or g.arena_active or g.hp<=0 or g.player.x<entrance(): return
-	saved={"player":g.player,"velocity":g.velocity,"camera":g.camera,"ground":g.grounded,
-		"swim":g.swimming,"jumps":g.jumps,"coyote":g.coyote,"face":g.face}
-	active=true
+var travel:=""
+var travel_time:=0.0
+var returned:=0.0
+var reason:=""
+var origin_name:=""
+var destination:=""
+var objective:=""
+
+func ready(g) -> bool:
+	return gate<9 and not active and not g.arena_active and travel=="" and g.grounded and not g.swimming and g.hp>0 and g.knock<=0 and absf(g.player.x-entrance())<=62
+
+func block_path(g,prior:float):
+	if active or gate>=9 or g.arena_active: return
+	var edge:=entrance()+34
+	if prior<=edge and g.player.x>edge:
+		g.player.x=edge
+		g.velocity.x=0
+
+func request_entry(g):
+	if active:
+		if solved() and foot==6 and travel=="": begin(g,"next" if room+1<STEPS else "exit")
+		return
+	if not ready(g): return
+	saved={"x":entrance(),"player":g.player,"velocity":Vector2.ZERO,"camera":g.camera,"ground":true,
+		"swim":false,"jumps":0,"coyote":0.0,"face":g.face}
 	room=0
 	retries=0
-	g.particles.clear()
-	setup(g)
+	begin(g,"enter")
+
+func begin(g,kind:String):
+	travel=kind
+	travel_time=0
+	g.touch_points.clear()
+	g.jump_request=false
+	g.lick_request=false
+	g.jump_buffer=0
+	g.tongue=0
+	var trail:String=g.NAMES[g.stage]
+	var zone:="Toca %d"%(gate+1)
+	origin_name=trail if kind=="enter" else zone+"  /  Sala %d"%(room+1)
+	destination=zone+"  /  Sala 1" if kind=="enter" else "Sala %d de 4"%(room+2)
+	objective="Solte as quatro raízes para abrir a trilha."
+	if kind=="next": objective="Raiz %d de 4 solta. Siga para a próxima sala."%(room+1)
+	if kind=="exit":
+		destination=trail
+		objective="Quatro raízes soltas. A trilha está livre!"
+	if kind=="retry":
+		destination="Tente de novo"
+		objective=reason
+
+func offset() -> float:
+	if travel=="enter" and travel_time<.55: return roundf(15*minf(1,travel_time/.45))
+	if travel=="exit" and travel_time>1.35: return roundf(15*maxf(0,(1.9-travel_time)/.55))
+	return 0
+
+func advance(g,dt:float):
+	var before:=travel_time
+	travel_time+=dt
+	var speed:=.40 if travel=="retry" else 1.0
+	if before<.60*speed and travel_time>=.60*speed:
+		match travel:
+			"enter":
+				active=true
+				setup(g)
+			"retry": reset(g)
+			"next":
+				room+=1
+				setup(g)
+			"exit": leave(g)
+	if travel_time>=1.90*speed:
+		if travel=="exit": returned=2.4
+		travel=""
+		g.touch_points.clear()
+
+func overlay(g):
+	if travel=="":
+		if returned>0:
+			g.panel(Rect2(123,39,234,23))
+			g.line_label("Trilha livre! Siga para a direita  >>",Vector2(240,54),10,g.CREAM,1)
+		return
+	var t:=travel_time/(.40 if travel=="retry" else 1.0)
+	g.draw_gate(clampf(maxf(1-t/.56,(t-1.34)/.56),0,1))
+	if t>.33 and t<1.55:
+		g.panel(Rect2(32,100,416,70))
+		g.line_label(origin_name+"  >  "+destination,Vector2(240,128),13,g.ui_color("honey"),1,true)
+		g.line_label(objective,Vector2(240,150),11,g.CREAM,1)
 
 func setup(g):
 	var difficulty:int=g.stage
@@ -102,7 +178,6 @@ func toggle(i:int):
 func reset(g):
 	age=0
 	reveal=3.0
-	fade=.22
 	timer=0
 	progress=0
 	lights=0
@@ -188,12 +263,12 @@ func step(g,dt:float):
 	age+=dt
 	if rule==MEMORY:
 		reveal=3.0 if foot==0 else maxf(0,reveal-dt)
-	fade=maxf(0,fade-dt)
 	if timer>0:
 		timer-=dt
 		if timer<=0:
 			retries+=1
-			reset(g)
+			reason="Tempo esgotado. O relógio começa no primeiro acerto."
+			begin(g,"retry")
 			return
 	var old:Vector2=g.player
 	g.player.x=clampf(g.player.x+g.velocity.x*dt,16,944)
@@ -230,91 +305,159 @@ func step(g,dt:float):
 	if g.player.y>450:
 		retries+=1
 		g.sfx("hurt")
-		reset(g)
+		reason="Espinhos! Pouse nas bases para atravessar."
+		begin(g,"retry")
 		return
 	g.update_tongue(dt)
 	g.update_particles(dt)
-	if solved() and foot==6:
-		room+=1
-		if room<STEPS: setup(g)
-		else:
-			gate+=1
-			active=false
-			g.player=saved.player
-			g.velocity=saved.velocity
-			g.camera=saved.camera
-			g.grounded=saved.ground
-			g.swimming=saved.swim
-			g.jumps=saved.jumps
-			g.coyote=saved.coyote
-			g.face=saved.face
-			g.tongue=0
-			g.jump_buffer=0
-			g.particles.clear()
-			g.invuln=maxf(g.invuln,1.25)
-			g.burst(g.player,18,g.GOLD,130)
+
+func leave(g):
+	gate+=1
+	active=false
+	g.player=saved.player
+	g.velocity=saved.velocity
+	g.camera=saved.camera
+	g.grounded=saved.ground
+	g.swimming=saved.swim
+	g.jumps=saved.jumps
+	g.coyote=saved.coyote
+	g.face=saved.face
+	g.tongue=0
+	g.jump_buffer=0
+	g.particles.clear()
+	g.invuln=maxf(g.invuln,1.25)
+	g.burst(g.player,18,g.GOLD,130)
+
+# Native pixel clusters for a split root, moss and thorns. The left rim
+# uses the current biome's lit edge. No filtered or fractional scaling.
+const ROOT = [
+	".......ll........",
+	"...l..lgg...l....",
+	"...lg.ggs..lg....",
+	"....gggs..lgs....",
+	"..kkksskkggs.....",
+	".khhhbbhhsskk....",
+	"khbbbsbbbhhbbk...",
+	"kbskskkksbbhbk...",
+	"kbsk....kkshbbk..",
+	"kssk......ksbbk..",
+	".kk.......kshbk..",
+	"..........kshbbk.",
+	".........ksbbbsk.",
+	"........kshbssbk.",
+	".......khbbskkbsk",
+	".....kkhbbsk.kssk",
+	"...kkhbbssk...kk.",
+	"..khbbsskk.......",
+	".ksssskk.........",
+	"..kkkk..........."]
+const THORN = [
+	"......k..",
+	".....khk.",
+	".....khk.",
+	"....khbk.",
+	"....khbk.",
+	"...khbbk.",
+	"..khbbsk.",
+	"..khbbsk.",
+	".khbbssk.",
+	"khbbbsssk",
+	"ksssssssk",
+	".kkkkkkk."]
+var sprites:Dictionary={}
+
+func sprite(g,rows:Array,p:Vector2,flip:=false):
+	var spike:=rows==THORN
+	var key:=str(g.stage)+str(spike)
+	if not sprites.has(key):
+		var colors:={"k":g.ui_color("ink"),"s":g.ui_color("deep"),"g":g.ui_color("green"),
+			"l":g.ui_color("leaf"),"h":g.ui_color("lit") if spike else g.ui_color("honey").darkened(.19),
+			"b":g.ui_color("rose") if spike else g.ui_color("rusLit").darkened(.46)}
+		var im:=Image.create(rows[0].length(),rows.size(),false,Image.FORMAT_RGBA8)
+		for y in rows.size():
+			for x in rows[y].length():
+				var code:String=rows[y][x]
+				if code!=".": im.set_pixel(x,y,colors[code])
+		sprites[key]=ImageTexture.create_from_image(im)
+	var tex:Texture2D=sprites[key]
+	g.draw_texture_rect(tex,Rect2(p.round(),Vector2(-tex.get_width() if flip else tex.get_width(),tex.get_height())),false)
 
 func portal(g,p:Vector2,opened:bool):
-	var tint:Color=g.LIME if opened else g.GOLD
+	g.center_stamp(g.art,g.data.art,"portal",p-Vector2(0,12),Vector2(2,2))
 	for side in [-1,1]:
-		for row in range(8):
-			var q:=p+Vector2(side*(20-maxi(0,row-4)*3),-row*6)
-			g.pixel(q-Vector2(3,5),Vector2(7,8),g.INK)
-			g.pixel(q-Vector2(2,4),Vector2(4,7),Color("79543c"))
-			g.pixel(q-Vector2(2,4),Vector2(1,5),Color("c38951"))
-			if row%2:
-				g.pixel(q+Vector2(side*4-3,-4),Vector2(7,3),g.ui_color("leaf"))
-				g.pixel(q+Vector2(side*6-2,-5),Vector2(4,2),tint)
-	g.pixel(p-Vector2(11,50),Vector2(23,6),g.INK)
-	g.ui_disk(p-Vector2(0,48),5,tint)
+		sprite(g,ROOT,p+Vector2(-23 if side<0 else 6,-21),side<0)
+		sprite(g,ROOT,p+Vector2(-17 if side<0 else 0,-31),side<0)
 	if opened:
-		for j in range(6):
-			for side in [-1,1]:
-				g.pixel(p+Vector2(4-j,side*j-24),Vector2(3,3),tint)
+		var q:=p+Vector2(0,-13+roundf(2*sin(g.clock*5)))
+		for i in range(5): g.pixel(q+Vector2(i-5,i),Vector2(11-i*2,2),g.ui_color("honey"))
 	else:
-		for j in [-10,0,10]:
-			g.pixel(p+Vector2(j,-44),Vector2(2,44),Color("573b37"))
+		for i in range(3): sprite(g,THORN,p+Vector2(-13+9*i,-12),i==1)
+
+func barrier(g,x:float,amount:float):
+	# Four intertwined thorn roots recede toward the ground on return.
+	for j in range(4):
+		var y:=270-roundi(amount*300)+j*5
+		while y<270:
+			var dx:=roundf(sin((y+j*18)*.077)*5)+j*6
+			sprite(g,ROOT,Vector2(x+dx,y),j%2==0)
+			if j==0: sprite(g,THORN,Vector2(x+dx-4,y-4),true)
+			y+=15
 
 func marker(g):
+	if returned>0 and gate>0:
+		var old:Vector2=g.screen_pos(Vector2(saved.x,saved.player.y+17))
+		portal(g,old,true)
+		barrier(g,old.x+28,clampf((returned-1.6)/.8,0,1))
 	if gate>=9: return
 	var x:=entrance()
 	if absf(g.player.x-x)>980: return
 	var y:=480.0
 	for r in g.terrain:
 		if x>=r.position.x and x<r.end.x: y=minf(y,r.position.y)
-	portal(g,g.screen_pos(Vector2(x,y)),true)
+	if ready(g) or travel=="enter": y=g.player.y+17
+	var pos:Vector2=g.screen_pos(Vector2(x,y))
+	portal(g,pos,true)
+	barrier(g,pos.x+26,1.0)
+	if absf(g.player.x-x)<310 and travel=="":
+		g.panel(Rect2(52,38,376,36))
+		g.line_label("Toca %d   /   Solte 4 raízes para liberar a trilha"%(gate+1),Vector2(240,52),10,g.CREAM,1)
+		g.line_label("Aperte BAIXO para entrar" if ready(g) else "Pouse junto à toca",Vector2(240,66),10,g.ui_color("honey"),1)
+
+# Source rectangles from tile0 of each original terrain atlas.
+const BRANCH = [Rect2(195,166,80,10),Rect2(151,160,70,10),Rect2(175,153,80,10),Rect2(168,157,77,10),Rect2(176,151,96,10)]
+const STEM = [Rect2(191,105,18,54),Rect2(147,105,13,45),Rect2(177,105,14,42),Rect2(227,172,12,34),Rect2(185,161,9,30)]
+
+func terrain_piece(g,src:Rect2,at:Vector2):
+	g.draw_texture_rect_region(g.ground_atlas,Rect2(at.round(),src.size),src)
 
 func draw(g):
-	g.pixel(Vector2.ZERO,Vector2(480,270),Color(0.04,.08,.13,.33))
-	for x in range(0,480,12):
-		for row in range(0,20,2):
-			var w:=1+row/4
-			g.pixel(Vector2(x+6-w,231+row),Vector2(2*w,3),g.INK)
-			g.pixel(Vector2(x+6-w,232+row),Vector2(w,2),g.PINK if row<7 else Color("99475a"))
-	g.pixel(Vector2(0,250),Vector2(480,20),g.INK)
+	# The same parallax, light and palette continue behind the roots.
+	for i in range(8):
+		terrain_piece(g,Rect2(42+i%3*65,209,64,34),Vector2(i*64,236))
+	for x in range(-2,480,9): sprite(g,THORN,Vector2(x,225+(x%3)),x%2==0)
 	portal(g,Vector2(450,199),solved())
 	for i in range(7):
 		var pad:=pads[i]
 		var p:=(Vector2(pad.x,pad.y)*.5).round()
 		var half:=floori(pad.width*.25)
-		var top:Color=[g.ui_color("leaf"),Color("cb8044"),Color("f3bc79"),Color("6fcede")][pad.kind]
-		if pad.kind==FLOAT:
-			for j in range(0,32,4): g.pixel(Vector2(p.x-1,p.y+12+j),Vector2(2,2),top)
-		else:
-			for k in [-1,1]:
-				var post:=p+Vector2(k*(half-6)-3,8)
-				g.pixel(post,Vector2(7,250-post.y),g.INK)
-				g.pixel(post+Vector2(1,0),Vector2(3,250-post.y),Color("684441"))
+		if pad.kind!=FLOAT:
+			var stem:Rect2=STEM[g.stage]
+			var y:=p.y+6
+			while y<236:
+				var cut:=Rect2(stem.position,Vector2(stem.size.x,minf(236-y,stem.size.y)))
+				terrain_piece(g,cut,Vector2(p.x-stem.size.x*.5,y))
+				y+=stem.size.y
 		if not pad.gone:
 			if pad.age>=0: p.x+=roundf(sin(pad.age*65)*pad.age/crumble*2)
-			g.pixel(p-Vector2(half,0),Vector2(half*2,10),g.INK)
-			g.pixel(p+Vector2(1-half,2),Vector2(half*2-2,6),Color("76483a"))
-			g.pixel(p+Vector2(1-half,0),Vector2(half*2-2,3),top)
-			for j in range(3-half,half-3,7):
-				g.pixel(p+Vector2(j,4),Vector2(4,1),Color("b9794f"))
-				if pad.kind==MUD:
-					g.pixel(p+Vector2(j,0),Vector2(4,1),Color("ffdb8c"))
-					g.pixel(p+Vector2(j+1,2),Vector2(2,5),top)
+			var branch:Rect2=BRANCH[g.stage]
+			for side in [0,1]:
+				var src:=Rect2(branch.position+Vector2(side*(branch.size.x-half),0),Vector2(half,branch.size.y))
+				terrain_piece(g,src,p+Vector2((side-1)*half,0))
+			if pad.kind==MUD:
+				g.pixel(p-Vector2(half-2,0),Vector2(half*2-4,3),Color("935435"))
+				for j in range(4-half,half-4,7):
+					g.pixel(p+Vector2(j,0),Vector2(4,1),Color("e9ad65"))
+					g.pixel(p+Vector2(j+1,2),Vector2(2,4),Color("935435"))
 			if pad.kind==CRACK:
 				for j in range(5): g.pixel(p+Vector2((j%2)*3-2,j*2),Vector2(4,2),g.INK)
 				if pad.age>=0: g.pixel(p-Vector2(half,3),Vector2(half*2*(1-pad.age/crumble),2),g.RED)
@@ -337,9 +480,11 @@ func draw(g):
 			g.line_label("+" if lit else "?" if hidden else str(path.find(i)+1),q+Vector2(0,4),11,col,1)
 		if next:
 			for j in range(4): g.pixel(q+Vector2(j-4,-20+j),Vector2(9-2*j,1),g.GOLD)
-	if gate==0 and room in [1,2] and age<5:
+	if gate==0 and room in [1,2] and age<5 and not solved():
 		g.line_label("Barro desliza. Freie antes da borda" if room==1 else "Madeira rachada cai. Pule rápido",Vector2(240,74),10,g.CREAM,1,true)
-	g.panel(Rect2(55,36,370,22))
-	g.line_label("%02d/09  •  %d/4    "%[gate+1,room+1]+("Saída aberta  >>" if solved() else HINTS[rule]),Vector2(240,51),10,g.CREAM,1)
+	g.panel(Rect2(21,36,438,22))
+	for j in range(4):
+		var done:bool=j<room or (j==room and solved())
+		g.ui_disk(Vector2(31+j*8,47),3,g.ui_color("leaf") if done else g.ui_color("deep"))
+	g.line_label("%02d/09  •  %d/4    "%[gate+1,room+1]+(("BAIXO para voltar à trilha" if room==3 else "BAIXO para a próxima sala") if solved() and foot==6 else "Raiz solta! Vá até a toca  >>" if solved() else HINTS[rule]),Vector2(254,51),10,g.CREAM,1)
 	if timer>0: g.pixel(Vector2(58,55),Vector2(364*timer/limit,2),g.GOLD)
-	if fade>0: g.pixel(Vector2.ZERO,Vector2(480,270),Color(g.INK,fade*3))
