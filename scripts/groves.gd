@@ -2,7 +2,7 @@ extends RefCounted
 
 # Each grove pauses the overworld. The same jump integrator and input buffer
 # drive both spaces. Only contact rules, camera and tongue targets change.
-const GATES = [1740,5000,5920]
+var stride:=6380
 const STEPS = 4
 const ORDER = 0
 const LICK = 1
@@ -53,7 +53,7 @@ var crumble := 0.0
 var retries := 0
 
 func entrance() -> int:
-	return 6380*floori(gate/3.0)+GATES[gate%3]
+	return stride*gate+5920
 
 var travel:=""
 var travel_time:=0.0
@@ -64,10 +64,10 @@ var destination:=""
 var objective:=""
 
 func ready(g) -> bool:
-	return gate<9 and not active and not g.arena_active and travel=="" and g.grounded and not g.swimming and g.hp>0 and g.knock<=0 and absf(g.player.x-entrance())<=62
+	return gate<3 and not active and not g.arena_active and travel=="" and g.grounded and not g.swimming and g.hp>0 and g.knock<=0 and absf(g.player.x-entrance())<=62
 
 func block_path(g,prior:float):
-	if active or gate>=9 or g.arena_active: return
+	if active or gate>=3 or g.arena_active: return
 	var edge:=entrance()+34
 	if prior<=edge and g.player.x>edge:
 		g.player.x=edge
@@ -87,7 +87,7 @@ func request_entry(g):
 func begin(g,kind:String):
 	travel=kind
 	travel_time=0
-	g.touch_points.clear()
+	g.clear_controls()
 	g.jump_request=false
 	g.lick_request=false
 	g.jump_buffer=0
@@ -106,14 +106,18 @@ func begin(g,kind:String):
 		objective=reason
 
 func offset() -> float:
-	if travel=="enter" and travel_time<.55: return roundf(15*minf(1,travel_time/.45))
-	if travel=="exit" and travel_time>1.35: return roundf(15*maxf(0,(1.9-travel_time)/.55))
+	var t:=travel_time/pace()
+	if travel=="enter" and t<.60: return roundf(15*minf(1,t/.45))
+	if travel=="exit" and t>1.35: return roundf(15*maxf(0,(1.9-t)/.55))
 	return 0
+
+func pace()->float:
+	return .34 if travel=="retry" else .68 if travel=="next" else .95
 
 func advance(g,dt:float):
 	var before:=travel_time
 	travel_time+=dt
-	var speed:=.40 if travel=="retry" else 1.0
+	var speed:=pace()
 	if before<.60*speed and travel_time>=.60*speed:
 		match travel:
 			"enter":
@@ -127,7 +131,7 @@ func advance(g,dt:float):
 	if travel_time>=1.90*speed:
 		if travel=="exit": returned=2.4
 		travel=""
-		g.touch_points.clear()
+		g.clear_controls()
 
 func overlay(g):
 	if travel=="":
@@ -135,7 +139,7 @@ func overlay(g):
 			g.panel(Rect2(123,39,234,23))
 			g.line_label("Trilha livre! Siga para a direita  >>",Vector2(240,54),10,g.CREAM,1)
 		return
-	var t:=travel_time/(.40 if travel=="retry" else 1.0)
+	var t:=travel_time/pace()
 	g.draw_gate(clampf(maxf(1-t/.56,(t-1.34)/.56),0,1))
 	if t>.33 and t<1.55:
 		g.panel(Rect2(32,100,416,70))
@@ -145,17 +149,18 @@ func overlay(g):
 func setup(g):
 	var difficulty:int=g.stage
 	var seed_id:int=gate*STEPS+room
-	rule=FINALES[gate] if room==3 else PLAN[gate][room]
+	var chapter:int=[[0,1,3],[0,2,4],[1,3,5],[2,4,7],[3,6,8]][difficulty][gate]
+	rule=FINALES[chapter] if room==3 else PLAN[chapter][room]
 	var shape:int=(seed_id+difficulty*2+room*gate)%HEIGHTS.size()
 	path=PATHS[(seed_id+difficulty+gate*room)%6].duplicate()
 	if room==3: path.reverse()
 	goal=[21,10,19,25,13][(gate+difficulty)%5] if rule==MATCH else 31
-	if seed_id==0: path=PATHS[0].duplicate()
+	if seed_id==0 or (difficulty==0 and seed_id<3): path=PATHS[0].duplicate()
 	if rule==RETURN: path.append(0)
 	var distance:=0
 	for i in range(1,path.size()): distance+=absi(path[i]-path[i-1])
-	limit=distance*1.25+7.0-difficulty*1.05
-	crumble=.94-.10*difficulty-.025*gate
+	limit=distance*1.4+8.0-difficulty*.95
+	crumble=1.32-.115*difficulty-.045*gate
 	pads.clear()
 	for i in range(7):
 		var edge:=i==0 or i==6
@@ -167,9 +172,10 @@ func setup(g):
 			elif gate>=2 and (i+difficulty)%2==1: kind=FLOAT
 		# Logic switches always have a stable central observation point.
 		if rule in [LINKS,MATCH] and i==3: kind=DRY
+		if gate==0 and room==2 and i==2: kind=CRACK
 		var shift:int=0 if edge or seed_id==0 else ((seed_id*7+i*11+difficulty*5)%5-2)*9
 		pads.append({"x":60+i*140+shift,"y":y,"base":y,"kind":kind,"age":-1.0,
-			"width":120 if edge else 116-difficulty*10-gate*2,"gone":false})
+			"width":120 if edge else 120-difficulty*8-gate*3,"gone":false})
 	reset(g)
 
 func toggle(i:int):
@@ -271,10 +277,10 @@ func hit(g,origin:Vector2):
 
 func motion(g,a:float,dt:float) -> float:
 	if foot>=0 and pads[foot].kind==MUD:
-		slip=.19
+		slip=.09+.017*g.stage
 	elif slip>0: slip-=dt
 	if slip>0:
-		return move_toward(g.velocity.x,a*350,dt*(420 if a==0 else 1080))
+		return move_toward(g.velocity.x,a*350,dt*(1150-110*g.stage if a==0 else 1650-100*g.stage))
 	return a*350
 
 func step(g,dt:float):
@@ -427,7 +433,7 @@ func marker(g):
 		var old:Vector2=g.screen_pos(Vector2(saved.x,saved.player.y+17))
 		portal(g,old,true)
 		barrier(g,old.x+28,clampf((returned-1.6)/.8,0,1))
-	if gate>=9: return
+	if gate>=3: return
 	var x:=entrance()
 	if absf(g.player.x-x)>980: return
 	var y:=480.0
@@ -444,7 +450,7 @@ func marker(g):
 
 # Source rectangles from tile0 of each original terrain atlas.
 const BRANCH = [Rect2(195,166,80,10),Rect2(151,160,70,10),Rect2(175,153,80,10),Rect2(168,157,77,10),Rect2(176,151,96,10)]
-const STEM = [Rect2(191,105,18,54),Rect2(147,105,13,45),Rect2(177,105,14,42),Rect2(227,172,12,34),Rect2(185,161,9,30)]
+const STEM = [Rect2(191,105,18,54),Rect2(147,105,13,45),Rect2(176,162,12,38),Rect2(227,174,12,12),Rect2(180,161,11,28)]
 
 func terrain_piece(g,src:Rect2,at:Vector2):
 	g.draw_texture_rect_region(g.ground_atlas,Rect2(at.round(),src.size),src)
@@ -456,7 +462,7 @@ func instruction() -> String:
 	if rule in [MATCH,LINKS,MEMORY]: return HINTS[rule]
 	if rule==RETURN and path[progress]==0: return "Volte à base inicial, à esquerda"
 	var action:="Use a língua na flor %d" if uses_tongue() else "Pouse na base %d"
-	return (action % (progress+1))+("  •  Contra o tempo" if rule in [RELAY,RUSH] else "")
+	return (action % (progress+1))+("  /  Contra o tempo" if rule in [RELAY,RUSH] else "")
 
 func draw(g):
 	# The same parallax, light and palette continue behind the roots.
@@ -510,11 +516,12 @@ func draw(g):
 			if pad.gone: g.line_label("...",q+Vector2(0,22),10,g.CREAM,1)
 			elif not uses_tongue(): g.pixel(p-Vector2(half,1),Vector2(half*2,1),g.GOLD)
 			for j in range(4): g.pixel(q+Vector2(j-4,-20+j),Vector2(9-2*j,1),g.GOLD)
-	if gate==0 and room in [1,2] and age<5 and not solved():
-		g.line_label("Barro desliza. Freie antes da borda" if room==1 else "Madeira rachada cai. Pule rápido",Vector2(240,74),10,g.CREAM,1,true)
+	if gate==0 and g.stage<=1 and room in [1,2] and age<4 and not solved():
+		g.panel(Rect2(125,57,230,18))
+		g.line_label("Barro desliza. Freie antes da borda" if room==1 else "Rachadura? Salte antes de cair",Vector2(240,70),10,g.GOLD,1)
 	g.panel(Rect2(21,36,438,22))
 	for j in range(4):
 		var done:bool=j<room or (j==room and solved())
 		g.ui_disk(Vector2(31+j*8,47),3,g.ui_color("leaf") if done else g.ui_color("deep"))
-	g.line_label("%02d/09  •  %d/4    "%[gate+1,room+1]+instruction(),Vector2(254,51),10,g.CREAM,1)
+	g.line_label("%02d/03  /  %d/4    "%[gate+1,room+1]+instruction(),Vector2(254,51),10,g.CREAM,1)
 	if timer>0: g.pixel(Vector2(58,55),Vector2(364*timer/limit,2),g.GOLD)

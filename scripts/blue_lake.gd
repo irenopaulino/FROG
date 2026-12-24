@@ -21,8 +21,8 @@ const UI_ICONS = {"heart":[".##...##.","####.####","#########","#########",".###
 const UI_PALETTES = [{"ink":"#2c2337","deep":"#3c374e","shadow":"#394d56","green":"#60845b","leaf":"#aaba54","lit":"#e6d677","cream":"#fff1c5","honey":"#ffc766","rusLit":"#f99946","rose":"#e57863","muted":"#a5b083"},{"ink":"#252631","deep":"#353943","shadow":"#3f5054","green":"#63776b","leaf":"#98a47f","lit":"#c9ca9d","cream":"#f8eed1","honey":"#ecc17d","rusLit":"#d68e60","rose":"#c77870","muted":"#a5b083"},{"ink":"#10132b","deep":"#202141","shadow":"#173250","green":"#246263","leaf":"#569778","lit":"#98d3a1","cream":"#fff1c5","honey":"#ffce69","rusLit":"#f99946","rose":"#e57863","muted":"#a5b083"},{"ink":"#322739","deep":"#3c374e","shadow":"#394d56","green":"#4d884c","leaf":"#9bc94f","lit":"#e0e875","cream":"#fff1c5","honey":"#ffc766","rusLit":"#f99946","rose":"#e57863","muted":"#a5b083"},{"ink":"#2c2337","deep":"#3c374e","shadow":"#394d56","green":"#60845b","leaf":"#aaba54","lit":"#e6d677","cream":"#fff1c5","honey":"#ffc766","rusLit":"#f99946","rose":"#e57863","muted":"#a5b083"}]
 const UI_POISON_BLUE = Color("#b2e6ed")
 const UI_POISON_PINK = Color("#ef83b2")
-const SPEEDS = [1.0,1.10,1.24,1.41,1.60]
-const RESPAWN = [1.65,1.8,1.95,2.12,2.30]
+const SPEEDS = [.88,1.02,1.14,1.26,1.39]
+const RESPAWN = [1.65,1.75,1.68,1.72,1.80]
 const INVINCIBLE = [1.75,1.55,1.35,1.15,.95]
 const FX_LENGTH = {"stage":2.42,"checkpoint":1.85,"bossIntro":3.1,"bossDeath":3.35,"victory":3.05,"defeat":2.7,"final":8.8,"damage":0.48,"enemyDeath":0.88,"bossHit":0.75,"venom":1.1}
 const ARENA_SLOTS = [Vector2(110,340),Vector2(225,240),Vector2(350,340),Vector2(465,186),Vector2(590,340),Vector2(745,235),Vector2(845,340),Vector2(292,325),Vector2(680,325)]
@@ -314,6 +314,7 @@ func update_map(dt: float):
 		sfx("hop")
 		if map_queued and map_current == map_target: map_play()
 
+var trail = preload("res://scripts/trail.gd").new()
 var grove = preload("res://scripts/groves.gd").new()
 
 func load_stage(index: int, only_boss := false):
@@ -346,8 +347,28 @@ func load_stage(index: int, only_boss := false):
 		enemies.append({"kind":e[0],"pos":Vector2(e[1],e[4]),"home":float(e[4]),"lo":float(e[2]),"hi":float(e[3]),"dir":-1,"phase":0,"t":0.0,"dead":false,"target":Vector2.ZERO})
 	build_canopy()
 	build_crossings()
-	arena_start = data.arenaStart
-	arena_end = data.arenaRight
+	trail=preload("res://scripts/trail.gd").new()
+	var original:=terrain.size()
+	trail.build(self)
+	grove.stride=6380+trail.extra
+	for i in range(original): terrain[i].position.x=trail.shift(terrain[i].position.x)
+	for i in range(pools.size()): pools[i].position.x=trail.shift(pools[i].position.x)
+	for i in range(briars.size()):
+		var prev:=briars[i].position.x
+		briars[i].position.x=trail.shift(prev)
+		if prev>12760 and prev<13000: briars[i].position.x-=trail.extra
+	for i in range(blooms.size()): blooms[i].x=trail.shift(blooms[i].x)
+	for item in canopy: item.x=trail.shift(item.x)
+	for b in flies:
+		b.base.x=trail.shift(b.base.x)
+		b.pos=b.base
+	for e in enemies:
+		var dx:float=trail.shift(e.pos.x)-e.pos.x
+		e.pos.x+=dx
+		e.lo+=dx
+		e.hi+=dx
+	arena_start = trail.shift(data.arenaStart)
+	arena_end = trail.shift(data.arenaRight)
 	player = Vector2(105,398)
 	velocity = Vector2.ZERO
 	camera = Vector2.ZERO
@@ -388,7 +409,7 @@ func load_stage(index: int, only_boss := false):
 	touch_points.clear()
 	if only_boss: init_boss(true)
 	else:
-		var saved: Dictionary = config.get_value("checkpoint",str(stage),{})
+		var saved: Dictionary = config.get_value("checkpoint_v2",str(stage),{})
 		if not saved.is_empty() and not qa:
 			score = int(saved.get("score",0))
 			kills = int(saved.get("kills",0))
@@ -399,7 +420,7 @@ func load_stage(index: int, only_boss := false):
 	update_music()
 
 func rank_key() -> String:
-	return "%d_%s"%[stage,"boss" if boss_only else "campaign"]
+	return "trail2_%d_%s"%[stage,"boss" if boss_only else "campaign"]
 
 func start_fx(which: String, at: Vector2):
 	var priority = {"damage":1,"venom":1,"enemyDeath":2,"bossHit":2,"stage":4,"checkpoint":5,"bossIntro":5,"victory":6,"bossDeath":7,"defeat":8,"final":9}
@@ -436,6 +457,16 @@ func _physics_process(dt):
 	queue_redraw()
 
 func process_game(dt: float):
+	# Count real simulation time before hit-stop and slow motion. Exclude
+	# paused menus and the results screen. Finish and ranking freeze together.
+	if effect not in ["victory","final","defeat"]:
+		elapsed+=dt
+		if grove.travel!="": trail.curtains+=dt
+		elif arena_active: trail.combat+=dt
+		elif grove.active: trail.inside+=dt
+		else: trail.outside+=dt
+	trail.pulse=maxf(0,trail.pulse-dt)
+	trail.ring=maxf(0,trail.ring-dt)
 	if grove.travel!="":
 		grove.advance(self,dt)
 		return
@@ -446,7 +477,7 @@ func process_game(dt: float):
 			var finished := effect
 			effect = ""
 			if finished == "checkpoint":
-				start_fx("bossIntro",boss.pos)
+				init_boss()
 				return
 			if finished == "bossIntro":
 				boss_patrol()
@@ -475,7 +506,6 @@ func process_game(dt: float):
 	elif effect in ["bossHit","enemyDeath"]:
 		if effect_t < .10: return
 		if effect_t < .24: dt *= .28
-	elapsed += dt
 	clock += dt
 	shake = move_toward(shake,0,dt*32)
 	flash = move_toward(flash,0,dt*3.5)
@@ -532,9 +562,11 @@ func process_game(dt: float):
 		grove.step(self,dt)
 		return
 	if not arena_active: step_canopy(dt)
+	if not arena_active: trail.nearby(self)
 	var prior_x:=player.x
 	move_frog(dt)
 	grove.block_path(self,prior_x)
+	trail.constrain(self,prior_x)
 	update_food(dt)
 	update_tongue(dt)
 	if not arena_active: update_enemies(dt)
@@ -748,14 +780,19 @@ func draw_canopy():
 			pixel(Vector2(x-1,0),Vector2(3,maxf(0,p.y)),INK)
 			pixel(Vector2(x,0),Vector2(1,maxf(0,p.y)),Color("92714d") if stage==4 else Color("628556"))
 			if stage!=4:
-				pixel(Vector2(x-3,p.y-13),Vector2(4,2),rim)
-				pixel(Vector2(x+1,p.y-16),Vector2(3,2),Color("638e59"))
+				for y in range(13,int(p.y),37):
+					var leaf:=Vector2(x,y)
+					pixel(leaf-Vector2(3,0),Vector2(4,2),rim)
+					pixel(leaf+Vector2(1,-3),Vector2(3,2),Color("638e59"))
 		if ledge.gone: continue
-		pixel(p+Vector2(-half,0),Vector2(half*2,6),INK)
-		pixel(p+Vector2(2-half,2),Vector2(half*2-4,3),Color("875640"))
-		pixel(p+Vector2(1-half,0),Vector2(half*2-2,2),rim)
-		for x in range(5-half,half-2,8):
-			pixel(p+Vector2(x,2),Vector2(3,1),Color("c88b58"))
+		var branch:Rect2=grove.BRANCH[stage]
+		for side in [0,1]:
+			var src:=Rect2(branch.position+Vector2(side*(branch.size.x-half),0),Vector2(half,branch.size.y))
+			grove.terrain_piece(self,src,p+Vector2((side-1)*half,0))
+			var knot:=p+Vector2((side*2-1)*(half-4),0)
+			pixel(knot-Vector2(2,1),Vector2(5,5),INK)
+			pixel(knot-Vector2(1,0),Vector2(3,3),rim)
+		if ledge.age>=0: pixel(p-Vector2(half,1),Vector2(half*2,2),rim)
 		if ledge.first:
 			# Mark the double-jump entry, including from the lower path.
 			for rise in [10,16]:
@@ -805,6 +842,7 @@ func move_frog(dt: float):
 		elif not (stage==4 and r.size.y<40) and velocity.y<0 and old.y-17>=r.end.y-1 and player.y-17<=r.end.y:
 			player.y=r.end.y+17
 			velocity.y=0
+	trail.land(self,old)
 	land_canopy(old)
 	if (grounded and perch<0) or swimming:
 		chain_start=-1
@@ -828,9 +866,11 @@ func update_checkpoint():
 	if grounded and perch<0 and player.x>checkpoint.x+2150 and not swimming:
 		if (stage==4 or player.y<465) and safe_checkpoint():
 			checkpoint=player
+			trail.flash_at(self,player,"Checkpoint",LIME)
 
 func update_food(dt: float):
 	for b in flies:
+		if not b.arena and absf(b.base.x-player.x)>1300: continue
 		if not b.alive:
 			if b.arena:
 				b.respawn-=dt
@@ -861,9 +901,10 @@ func update_tongue(dt: float):
 		tongue_angle=-.12 if face>0 else PI+.12
 		var mx=player+Vector2(face*18,-2)
 		var best:=190.0
+		var bud:bool=not grove.active and not arena_active and trail.aim(self,mx)
 		if grove.active: grove.aim(self,mx)
 		for b in flies:
-			if grove.active: break
+			if grove.active or bud: break
 			var v: Vector2=b.pos-mx
 			var d:=v.length()
 			if b.alive and d<best and (b.pos.x-player.x)*face>-22 and absf(v.y)<140:
@@ -882,13 +923,18 @@ func update_tongue(dt: float):
 	if grove.active:
 		grove.hit(self,origin)
 		return
+	if not arena_active and trail.lick(self,origin):
+		tongue_hit=true
+		return
 	for b in flies:
 		if b.alive and Geometry2D.get_closest_point_to_segment(b.pos,origin,tongue_tip).distance_to(b.pos)<17:
 			b.alive=false
 			if b.arena:
 				arena_score+=1
 				b.respawn=RESPAWN[stage]
-			else: score+=1
+			else:
+				score+=1
+				trail.eaten(self,b)
 			var before:=venom
 			venom=mini(10,venom+1)
 			if venom!=before and venom in [5,10]:
@@ -896,7 +942,7 @@ func update_tongue(dt: float):
 				start_fx("venom",player)
 			tongue_hit=true
 			burst(b.pos,14,GOLD,170)
-			shake=maxf(shake,2.8)
+			shake=maxf(shake,2.4 if venom!=before and venom in [5,10] else .65)
 			freeze=.025
 			sfx("eat")
 			break
@@ -904,13 +950,13 @@ func update_tongue(dt: float):
 func harm(x: float):
 	if invuln>0 or hp<=0 or mode!="game" or effect=="bossDeath" or arena_won: return
 	hp-=1
-	invuln=INVINCIBLE[stage]
+	invuln=INVINCIBLE[stage]+(.48 if arena_active and stage>=2 else 0.0)
 	knock=.105
 	grounded=false
 	coyote=0
 	land=0
 	velocity=Vector2(320 if player.x>=x else -320,-340)
-	shake=12
+	shake=6.5
 	freeze=.07
 	flash=.5
 	burst(player,18,RED,210)
@@ -1051,12 +1097,12 @@ func init_boss(direct := false, retry := false):
 	tongue=0
 	if not boss_only and not direct:
 		if not retry:
-			config.set_value("checkpoint",str(stage),{"score":score,"kills":kills,"elapsed":elapsed,"venom":venom})
+			config.set_value("checkpoint_v2",str(stage),{"score":score,"kills":kills,"elapsed":elapsed,"venom":venom})
 			save_progress()
-	for i in [0,3,5,8]:
+	for i in ([0,3,5,8,6] if stage>=2 else [0,3,5,8]):
 		var p: Vector2=ARENA_SLOTS[i]+Vector2(arena_start,0)
 		flies.append({"base":p,"pos":p,"p":float(i)*1.91,"alive":true,"arena":true,"slot":i,"respawn":0.0})
-	start_fx("bossIntro" if direct or retry else "checkpoint",boss.pos if direct or retry else player)
+	start_fx("bossIntro",boss.pos)
 
 func boss_floor(x: float,y: float) -> float:
 	var top:=402.0
@@ -1084,7 +1130,7 @@ func boss_target():
 	boss.phase="aim"
 	boss.t=0.0
 	# Later stages have less warning time and more aggressive recovery.
-	boss.aim=maxf(.35,(.88 if stage==0 else .85 if stage==1 else .74 if stage==2 else .70)-boss.hits*.035)
+	boss.aim=maxf(.35,(.88 if stage==0 else .85 if stage==1 else .92 if stage==2 else .87)-boss.hits*.035)
 	sfx("boss")
 
 func damage_boss():
@@ -1123,7 +1169,7 @@ func boss_touch() -> bool:
 
 func update_boss(dt: float):
 	if not arena_active:
-		if player.x>=arena_start+34: init_boss()
+		if player.x>=arena_start+34: start_fx("checkpoint",player)
 		return
 	player.x=clampf(player.x,arena_start+22,arena_end-20)
 	boss.t+=dt
@@ -1192,14 +1238,14 @@ func update_heron(dt: float):
 		"patrol":
 			boss.pos.x=move_toward(boss.pos.x,clampf(player.x,arena_start+25,arena_end-25),dt*610)
 			boss.pos.y=238+7*sin(clock*5)
-			if boss.t>maxf(.23,.68-boss.hits*.060):
+			if boss.t>maxf(.34,.82-boss.hits*.055):
 				boss.phase="aim"
 				boss.t=0.0
 				boss.attack_no+=1
 				boss.target=Vector2(clampf(player.x+velocity.x*[.08,.27,.15][boss.attack_no%3],arena_start+25,arena_end-25),clampf(player.y+35,246,508))
 				boss.dir=1 if boss.target.x>arena_start+480 else -1
 				boss.origin=boss.pos
-				boss.aim=maxf(.25,(.45 if boss.chain else .64)-boss.hits*.026)
+				boss.aim=maxf(.38,(.59 if boss.chain else .77)-boss.hits*.026)
 				sfx("boss")
 		"aim":
 			var u:=clampf(boss.t/boss.aim,0,1)
@@ -1236,7 +1282,7 @@ func finish_stage():
 		config.set_value("progress","completed",completed)
 	var entry={"time":int(elapsed*100+.5),"flies":score+arena_score,"kills":kills+1}
 	if not boss_only:
-		if config.has_section_key("checkpoint",str(stage)): config.erase_section_key("checkpoint",str(stage))
+		if config.has_section_key("checkpoint_v2",str(stage)): config.erase_section_key("checkpoint_v2",str(stage))
 		save_progress()
 	if not developer and not boss_only:
 		ranking.append(entry)
@@ -1283,10 +1329,21 @@ func toggle_music():
 	save_progress()
 	update_music()
 
+func clear_controls():
+	touch_points.clear()
+	jump_request=false
+	lick_request=false
+	jump_buffer=0.0
+
+func _notification(what):
+	if what in [NOTIFICATION_APPLICATION_FOCUS_OUT,NOTIFICATION_WM_WINDOW_FOCUS_OUT,NOTIFICATION_APPLICATION_PAUSED] and is_node_ready():
+		clear_controls()
+		if mode=="game" and not locked() and grove.travel=="": pause_game()
+
 func pause_game():
 	if mode=="game" and effect not in ["victory","final","defeat","bossDeath"]:
 		mode="pause"
-		touch_points.clear()
+		clear_controls()
 	elif mode=="pause": mode="game"
 	update_music()
 
@@ -1333,16 +1390,26 @@ func _input(event):
 		if event.pressed: click(event.position,event.index)
 		else: touch_points.erase(event.index)
 	elif event is InputEventScreenDrag:
-		if touch_points.has(event.index): touch_points[event.index]=event.position
+		slide_control(event.index,event.position)
 	elif event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT:
 		if event.pressed: click(event.position,-1)
 		else: touch_points.erase(-1)
-	elif event is InputEventMouseMotion and touch_points.has(-1): touch_points[-1]=event.position
+	elif event is InputEventMouseMotion and touch_points.has(-1): slide_control(-1,event.position)
+
+func slide_control(index:int,p:Vector2):
+	if not touch_points.has(index) or mode!="game" or locked(): return
+	var action:=control_at(p)
+	var changed:=action!=control_at(touch_points[index]) and not touch_action(action)
+	touch_points[index]=p
+	if not changed: return
+	if action=="jump": jump_request=true
+	if action=="lick": lick_request=true
+	if action=="down": grove.request_entry(self)
 
 func result_primary():
 	if mode=="win":
 		open_map(stage,mini(4,stage+1))
-	elif grove.gate>0 and not arena_active:
+	elif not arena_active and (grove.gate>0 or checkpoint.x>105):
 		# Retry keeps completed groves, collected insects and the running clock.
 		mode="game"
 		hp=3
@@ -1360,7 +1427,10 @@ func result_primary():
 		lick_request=false
 		particles.clear()
 		touch_points.clear()
-	else: load_stage(stage,boss_only)
+	else:
+		var spent:=elapsed
+		load_stage(stage,boss_only)
+		if not boss_only: elapsed=maxf(spent,elapsed)
 
 func click(p: Vector2,index: int):
 	var in_game:=mode in ["game","pause"]
@@ -1436,7 +1506,7 @@ func line_label(value: Variant, at: Vector2, size: int=10, color:=CREAM, align:=
 	var wording:=str(value)
 	var width:=face_font.get_string_size(wording,HORIZONTAL_ALIGNMENT_LEFT,-1,size).x
 	var x:=at.x-width*.5 if align==1 else at.x-width if align==2 else at.x
-	if display: draw_string(face_font,Vector2(roundf(x+1),roundf(at.y+2)),wording,HORIZONTAL_ALIGNMENT_LEFT,-1,size,INK)
+	if display and color.a>0: draw_string(face_font,Vector2(roundf(x+1),roundf(at.y+2)),wording,HORIZONTAL_ALIGNMENT_LEFT,-1,size,Color(INK,color.a))
 	draw_string(face_font,Vector2(roundf(x),roundf(at.y)),wording,HORIZONTAL_ALIGNMENT_LEFT,-1,size,color)
 
 func ui_color(key: String) -> Color:
@@ -1553,6 +1623,7 @@ func _draw():
 		else:
 			if not locked():
 				draw_hud()
+				trail.hud(self)
 				draw_pads()
 			draw_effect()
 			grove.overlay(self)
@@ -1583,10 +1654,10 @@ const CEDARS=[206,686,1158,1698,1765,1925,2051,2618,3687,4218,4651,4956,5112,555
 func draw_treetops():
 	if stage>1: return
 	var origin:=screen_pos(Vector2.ZERO)
-	if origin.y < -55: return
+	if origin.y < -62: return
 	var centers:Array=CEDARS if stage==0 else [7415]
 	for x in centers:
-		var cx:float=origin.x+x
+		var cx:float=origin.x+trail.shift(x*2)*.5
 		if cx < -76 or cx>556: continue
 		var variant:int=(x%2 if stage==0 else 2)
 		var dest:=Rect2(cx-76,origin.y-(79 if stage==1 else 63),152,124)
@@ -1615,11 +1686,8 @@ func draw_landscape():
 	if grove.active:
 		grove.draw(self)
 	else:
-		var first:=maxi(0,int(camera.x/960))
-		var last:=mini(data.ground.size()-1,first+1)
-		for i in range(first,last+1):
-			var n:="tile%d"%i
-			atlas_stamp(ground_atlas,data.ground,n,screen_pos(Vector2(i*960,0)))
+		trail.draw_shore(self)
+		trail.draw(self)
 		draw_treetops()
 		for r in pools:
 			if r.end.x<camera.x-30 or r.position.x>camera.x+1000: continue
@@ -1674,7 +1742,7 @@ func draw_landscape():
 		if grounded and absf(velocity.x)>30 and not swimming and not grove.active:
 			p.y-=roundf(4*absf(sin(clock*12)))
 		p.y+=grove.offset()
-		if grove.travel=="enter": p.x+=roundf((grove.entrance()-player.x)*.5*minf(1,grove.travel_time/.35))
+		if grove.travel=="enter": p.x+=roundf((grove.entrance()-player.x)*.5*minf(1,grove.travel_time/(.35*grove.pace())))
 		if effect in ["victory","final","checkpoint"]:
 			var hop:=absf(sin(effect_t*PI*2))*12
 			center_stamp(art,data.art,"frog1" if hop>3 else "frog0",p-Vector2(0,hop),Vector2.ONE,face<0)
@@ -1694,6 +1762,11 @@ func draw_landscape():
 # Original HTML's local charge indicator (visual only; uses existing state).
 func draw_local_venom(p: Vector2, pose_index: int):
 	if poisonous():
+		if not grounded and absf(velocity.x)>80 and not locked():
+			for j in range(3):
+				var t:=fposmod(clock*4+j/3.,1.)
+				var tail:=p-Vector2(signf(velocity.x)*(8+14*t),velocity.y*.02*t+3*sin(j*2+t*3))
+				pixel(tail.round(),Vector2.ONE*(2 if t<.45 else 1),Color(UI_POISON_BLUE if venom==10 else UI_POISON_PINK,1-t))
 		if transform_time>0:
 			var radius:=7+roundi((1-transform_time/.65)*15)
 			for j in range(7):
@@ -1752,7 +1825,7 @@ func draw_hud():
 	ui_icon("heart",Vector2(16,15),1,ui_color("rusLit"))
 	ui_bar(Rect2(25,11,78,8),hp/3.0,[Color("#db6e59"),Color("#e1b760"),Color("#b3cb68"),Color("#72b568")])
 	stage_stamp("bug0",Vector2(12,22))
-	ui_text("%02d/%d"%[score,data.world.fly_positions.size()],Vector2(29,31))
+	ui_text("%02d/%d"%[score,data.world.fly_positions.size()+trail.insects],Vector2(29,31))
 	panel(Rect2(116,7,89,20),UI_POISON_BLUE if poisonous() else ui_color("leaf"))
 	ui_icon("venom",Vector2(126,16),1,UI_POISON_BLUE if poisonous() else ui_color("cream"))
 	for i in range(5):
@@ -2056,7 +2129,7 @@ func draw_effect():
 			var q:=clampf(t/.25,0,1)*clampf((1.65-t)/.25,0,1)
 			fx_ring(effect_pos,12+t*45,GOLD,maxf(0,1-t/1.4))
 			impact_burst(effect_pos,t,60,106,1.45,[GOLD,LIME,CREAM])
-			cinematic_banner("CHECKPOINT","ROUTE COMPLETE",Vector2(240,100),GOLD,q)
+			cinematic_banner("FIM DA TRILHA","ARENA  /  "+BOSS_NAMES[stage],Vector2(240,100),GOLD,q)
 			if t>1.35: draw_gate(1-clampf((t-1.35)/.5,0,1))
 		"bossIntro":
 			var h:=roundi(17*minf(1,minf(t*5,(d-t)*4)))
@@ -2182,7 +2255,7 @@ func test_crossings():
 		for section in range(3):
 			load_stage(k)
 			effect=""
-			var seam:=6380*(section+1)
+			var seam:int=6380*(section+1)+section*trail.extra
 			player=Vector2(seam-275,385)
 			grounded=true
 			for tick in range(185):
@@ -2259,7 +2332,7 @@ func test_grove_recovery():
 	grove.request_entry(self)
 	while grove.travel!="": process_game(1.0/120)
 	grove.gate=2
-	grove.room=1
+	grove.room=0
 	grove.setup(self)
 	assert(grove.rule==grove.RELAY)
 	grove.progress=1
@@ -2270,7 +2343,7 @@ func test_grove_recovery():
 	player.y=458
 	grove.step(self,.01)
 	while grove.travel!="": process_game(1.0/120)
-	assert(grove.retries==2 and hp==3 and grove.room==1)
+	assert(grove.retries==2 and hp==3 and grove.room==0)
 	grove.pads[1].kind=grove.MUD
 	grove.foot=1
 	velocity.x=350
@@ -2279,7 +2352,7 @@ func test_grove_recovery():
 	var pad:Dictionary=grove.pads[2]
 	pad.kind=grove.CRACK
 	player=Vector2(pad.x,pad.y-17)
-	for i in range(120):
+	for i in range(180):
 		velocity.y+=1900.0/120
 		grove.step(self,1.0/120)
 		if pad.gone: break
@@ -2305,7 +2378,7 @@ func test_jump_input():
 		qa_axis=0
 		player=Vector2(105,401)
 		if inside:
-			player=Vector2(grove.entrance(),307)
+			player=Vector2(grove.entrance(),385)
 			# Walking through the threshold cannot change scenes.
 			qa_axis=1
 			for n in range(30): process_game(1.0/120)
@@ -2366,7 +2439,7 @@ func test_sequence_recovery():
 		qa_grove()
 		assert(grove.progress==1 and grove.foot==1)
 		qa_axis=0
-		for tick in range(150):
+		for tick in range(190):
 			process_game(1.0/120)
 			if first.gone: break
 		assert(first.gone and grove.progress==1)
@@ -2384,6 +2457,35 @@ func test_sequence_recovery():
 	qa_axis=0
 	qa_traversal=false
 	print("PASS 1 -> 2 after collapse and after spike recovery")
+
+var qa_via:=Vector2.INF
+func qa_trail(t:int):
+	var r:Dictionary=trail.current()
+	qa_axis=1.0
+	var dest:=Vector2(INF,400)
+	if not r.is_empty() and player.x>=r.left-100:
+		if r.kind==trail.HUNT:
+			for b in r.food:
+				if b.alive and b.pos.distance_to(player)<dest.distance_to(player): dest=b.pos
+		else:
+			dest=r.targets[r.got]
+		if r.kind in [trail.STEP,trail.RIDGE]: dest.y+=43
+	if dest.x!=INF:
+		# Climb via an intermediate branch when the target is above double-jump height.
+		if grounded: qa_via=Vector2.INF
+		if grounded and player.y-dest.y>218 and absf(player.x-dest.x)<365 and r.kind in [trail.RIDGE,trail.STEP]:
+			for p in r.pads:
+				if p.y<=365 and p.y>265 and absf(p.x-player.x)<385 and absf(p.x-dest.x)<365 and absf(p.x-dest.x)>10:
+					qa_via=Vector2(p.x,p.y-17)
+					break
+		if qa_via!=Vector2.INF: dest=qa_via
+		qa_axis=signf(dest.x-player.x) if absf(dest.x-player.x)>3 else 0.0
+		if r.kind in [trail.HUNT,trail.BLOOM] and player.distance_to(dest)<143 and cooldown<=0: lick_request=true
+		if grounded and (absf(dest.x-player.x)>8 or player.y>dest.y+36): jump_request=true
+		elif jumps==1 and velocity.y> -40 and velocity.y<30: jump_request=true
+	else:
+		if t%42==0 or (swimming and t%25==0): jump_request=true
+		if cooldown<=0: lick_request=true
 
 func run_qa():
 	test_sequence_recovery()
@@ -2431,9 +2533,20 @@ func run_qa():
 	assert(axis()==1 and lick_request and touch_action("lick"))
 	touch_points.clear()
 	click(GAME_PAUSE.get_center(),0)
-	assert(mode=="pause")
+	assert(mode=="pause" and touch_points.is_empty() and not jump_request and not lick_request)
 	click(GAME_PAUSE.get_center(),0)
 	assert(mode=="game")
+	click(Vector2(88,228),1)
+	slide_control(1,Vector2(440,228))
+	assert(jump_request)
+	jump_request=false
+	slide_control(1,Vector2(444,227))
+	assert(not jump_request)
+	slide_control(1,Vector2(372,228))
+	assert(lick_request)
+	_notification(NOTIFICATION_APPLICATION_FOCUS_OUT)
+	assert(mode=="pause" and touch_points.is_empty() and not lick_request)
+	pause_game()
 	print("PASS HUD: five hitboxes, simultaneous inputs, jump/tongue, pause, non-overlapping utilities")
 	for i in range(5):
 		load_stage(i)
@@ -2460,7 +2573,7 @@ func run_qa():
 		var max_x:=player.x
 		var stuck:=0
 		var moves:=0
-		for j in range(24000):
+		for j in range(170000):
 			if grove.travel!="":
 				while grove.travel!="": process_game(1.0/120)
 				continue
@@ -2478,20 +2591,24 @@ func run_qa():
 			if grove.ready(self):
 				click(Vector2(144,228),3)
 				touch_points.erase(3)
-			elif j%42==0 or (swimming and j%25==0): jump_request=true
+			else: qa_trail(j)
 			process_game(1.0/120)
 			if arena_active: break
 			if player.x>max_x+4:
 				max_x=player.x
 				stuck=0
 			else: stuck+=1
-			if stuck>180 and grounded: jump_request=true
+			if stuck>2200:
+				print("BLOCK ",stage," ",j," ",player," ",trail.done," ",grove.gate," ",grounded)
+				if not trail.current().is_empty(): print(trail.current().got," ",trail.current().kind," ",trail.current().targets)
+				break
 		qa_traversal=false
 		qa_axis=0
 		queue_redraw()
 		await get_tree().process_frame
 		print("  route stage ",i+1,": ",int(max_x),"/",int(arena_start)," arena=",arena_active," seconds=",elapsed," moves=",moves)
-		assert(arena_active and grove.gate==9)
+		print("TIMING ",[trail.outside,trail.inside,trail.curtains])
+		assert(effect=="bossIntro" and trail.curtains>20 and arena_active and grove.gate==3 and trail.done==trail.runs.size())
 		# Continue in campaign mode so victory actually unlocks the next stage.
 		venom=0
 		effect=""
