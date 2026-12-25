@@ -8,6 +8,13 @@ const HUNT=0
 const STEP=1
 const BLOOM=2
 const RIDGE=3
+const GUARD=4
+const WEAVE=5
+# Each clearing teaches a verb, revisits it, then asks for a charge.
+const WOODS=[
+	[HUNT,STEP,BLOOM,RIDGE,HUNT,STEP,GUARD],
+	[STEP,BLOOM,HUNT,WEAVE,RIDGE,BLOOM,GUARD],
+	[BLOOM,WEAVE,STEP,HUNT,RIDGE,WEAVE,GUARD]]
 const PLANS=[
 	[HUNT,STEP,RIDGE,BLOOM,HUNT,RIDGE,STEP,BLOOM,RIDGE,HUNT],
 	[STEP,BLOOM,HUNT,RIDGE,BLOOM,STEP,RIDGE,HUNT,STEP,BLOOM],
@@ -28,6 +35,26 @@ var label:=""
 var mark:=Vector2.ZERO
 var ring:=0.0
 var pad_index:=-1
+var opened_at:=-10000.0
+var opening:=0.0
+var flex_pad:Dictionary={}
+var flex_time:=0.0
+var flex_force:=0.0
+
+func needs_lick(r:Dictionary)->bool:
+	return r.kind==BLOOM or (r.kind==WEAVE and r.got%2==1)
+
+func tick(dt:float):
+	opening=maxf(0,opening-dt)
+	flex_time=maxf(0,flex_time-dt)
+	if not flex_pad.is_empty():
+		flex_pad.bend=roundf(flex_force*sin((.38-flex_time)*19)*pow(flex_time/.38,2))
+		if flex_time<=0: flex_pad={}
+
+func bend()->float:
+	if flex_pad.is_empty() or pad_index<0: return 0
+	return flex_pad.bend
+
 var outside:=0.0
 var inside:=0.0
 var combat:=0.0
@@ -44,7 +71,7 @@ func build(g):
 		for n in range(count):
 			var id:=runs.size()
 			var left:=start+n*SPAN
-			var kind:int=PLANS[s][(n+g.stage)%10]
+			var kind:int=WOODS[s][n] if g.stage==0 else PLANS[s][(n+g.stage)%10]
 			var layout:int=(id*3+s+g.stage)%5
 			var pads:Array[Dictionary]=[]
 			var food:Array=[]
@@ -52,7 +79,9 @@ func build(g):
 			var targets:Array=[]
 			var sequence:Array=[[3,9,16],[4,12,17],[6,14,11,18],[5,11,8,16],[3,8,13,18]][(id+s)%5].duplicate()
 			if kind==RIDGE: sequence=[2,5,8,11,14,17]
-			if kind==HUNT: sequence=[]
+			if kind in [HUNT,GUARD]: sequence=[]
+			if kind==WEAVE: sequence=[[3,6,10,13,16,18],[2,5,8,11,15,17],[3,7,5,10,14,18]][(n+s)%3]
+			if g.stage==0 and s==0 and kind==STEP: sequence=[3,8,13,17]
 			for j in range(21):
 				var edge:=j==0 or j==20
 				var x:float=left+j*300+(0 if edge else ((id*11+j*7)%9-4)*7)
@@ -63,20 +92,30 @@ func build(g):
 				var w:float=440 if edge else 204-g.stage*18+((id+j*3)%4)*14
 				if kind==RIDGE and not edge: w-=24
 				if j==20 and n<count-1: y=418
-				pads.append({"x":x,"y":y,"w":w,"edge":edge})
+				if g.stage==0 and not edge:
+					# Broad low boughs, a broken middle tier and a high crown route.
+					w+=24-s*16
+					if kind==GUARD and j>=16: y=360
+				pads.append({"bend":0.0,"x":x,"y":y,"w":w,"edge":edge})
 				if edge: continue
-				if j%2==1 or kind==HUNT:
+				if j%2==1 or kind==HUNT or (kind==GUARD and j>=16):
 					var p:=Vector2(x+32,y-60)
 					food.append({"base":p,"pos":p,"p":float(j*2+id),"alive":true,"arena":false,"respawn":0.0,"slot":-1,"run":id})
 					insects+=1
-				if j in [6,15] or (g.stage>=2 and j==10) or (g.stage==4 and j==18):
+				if (j in [6,15] and not (kind==GUARD and j==15)) or (g.stage>=2 and j==10) or (g.stage==4 and j==18):
 					var bird:String=["hawk","hawk","owl","wasp","crow"][g.stage]
 					guards.append({"kind":bird,"pos":Vector2(x,120),"home":120.0,"lo":x-145,"hi":x+145,"dir":-1,"phase":0,"t":0.0,"dead":false,"target":Vector2.ZERO})
 			# The safe lower bank lets a missed jump become a recovery route.
 			# Every raised goal is reachable again from a neighbouring step.
 			for j in sequence:
 				targets.append(Vector2(pads[j].x,pads[j].y-60))
-			var amount:int=5+g.stage if kind==HUNT else sequence.size()
+			if kind==GUARD:
+				# Two repeatable food sources at ground level. Refills never award score.
+				for gap in [315,170]:
+					var base:=Vector2(left+SPAN-gap,393)
+					food.append({"base":base,"pos":base,"p":float(gap),"alive":true,"arena":false,"respawn":0.0,"slot":-1,"run":id,"refill":true})
+				targets.append(Vector2(left+SPAN-116,385))
+			var amount:int=1 if kind==GUARD else 5+g.stage if kind==HUNT else sequence.size()
 			runs.append({"id":id,"left":left,"end":left+SPAN,"kind":kind,"pads":pads,"food":food,"guards":guards,"seq":sequence,"targets":targets,"need":amount,"got":0,"mounted":false})
 		g.terrain.append(Rect2(start,474,extra,380))
 		g.terrain.append(Rect2(start,418,216,420))
@@ -110,6 +149,8 @@ func award(g,id:int,p:Vector2):
 	r.got+=1
 	if r.got==r.need:
 		done+=1
+		opened_at=r.end-70
+		opening=.32
 		flash_at(g,p,"Passagem aberta  >>",g.LIME)
 		g.shake=maxf(g.shake,2.1)
 		g.sfx("eat")
@@ -127,7 +168,7 @@ func eaten(g,b:Dictionary):
 
 func flower()->Vector2:
 	var r:=current()
-	if r.is_empty() or r.kind!=BLOOM: return Vector2.INF
+	if r.is_empty() or not needs_lick(r): return Vector2.INF
 	return r.targets[r.got]
 
 func aim(g,origin:Vector2)->bool:
@@ -143,6 +184,7 @@ func lick(g,origin:Vector2)->bool:
 	return true
 
 func land(g,old:Vector2):
+	var previous:=pad_index
 	pad_index=-1
 	if g.arena_active or g.velocity.y<0: return
 	for r in runs:
@@ -154,15 +196,30 @@ func land(g,old:Vector2):
 		g.velocity.y=0
 		g.grounded=true
 		pad_index=j
-		if done==r.id and r.kind in [STEP,RIDGE] and r.seq[r.got]==j:
+		if g.stage==0 and not p.edge and previous!=j:
+			if not flex_pad.is_empty(): flex_pad.bend=0.0
+			flex_pad=p
+			flex_time=.38
+			flex_force=clampf((g.player.y-old.y)*1.8,3,10)
+		if done==r.id and r.kind in [STEP,RIDGE,WEAVE] and not needs_lick(r) and r.seq[r.got]==j:
 			award(g,done,g.player)
 		return
 
 func constrain(g,prior:float):
+	if opening>0 and prior<=opened_at-42 and g.player.x>opened_at-42:
+		g.player.x=opened_at-42
+		g.velocity.x=0
 	if done>=runs.size() or g.arena_active: return
 	var r:=current()
 	if r.got>=r.need:
 		done+=1
+		return
+	if r.kind==GUARD and g.player.x>=r.end-136 and g.grounded and g.poisonous() and g.hp>0:
+		g.venom-=5
+		g.transform_time=0
+		g.invuln=maxf(g.invuln,.65)
+		g.burst(g.player,18,g.PINK,160)
+		award(g,r.id,g.player)
 		return
 	if prior<=r.end-112 and g.player.x>r.end-112:
 		g.player.x=r.end-112
@@ -203,7 +260,7 @@ func draw(g):
 		for j in range(21):
 			var p:Dictionary=r.pads[j]
 			if p.x<g.camera.x-230 or p.x>g.camera.x+1190: continue
-			var pos:Vector2=g.screen_pos(Vector2(p.x,p.y))
+			var pos:Vector2=g.screen_pos(Vector2(p.x,p.y))+Vector2(0,p.bend)
 			if j==20 and r.id%count!=count-1: continue
 			var half:=floori(p.w*.25)
 			if p.edge:
@@ -225,13 +282,29 @@ func draw(g):
 			for side in [0,1]:
 				var src:=Rect2(branch.position+Vector2(side*(branch.size.x-half),0),Vector2(half,branch.size.y))
 				g.grove.terrain_piece(g,src,pos+Vector2((side-1)*half,0))
+			if g.stage==0:
+				# Moss, twigs and small shoots use the original woodland palette.
+				var seed_id:int=j*13+r.id*5
+				for h in range(2+seed_id%4):
+					var x:=((seed_id*7+h*23)%(half*2-12))-half+5
+					var tip:=pos+Vector2(x,0)
+					var sway:=roundf(sin(g.clock*2+h+seed_id))
+					g.pixel(tip+Vector2(0,-3),Vector2(1,4),g.INK)
+					g.pixel(tip+Vector2(-2+sway,-4),Vector2(3,2),g.ui_color("leaf"))
+					g.pixel(tip+Vector2(1,-2),Vector2(3,1),g.ui_color("green"))
+				if seed_id%3!=0:
+					var anchor:=pos+Vector2((half-12)*(1 if j%2 else -1),7)
+					for h in range(3+seed_id%5):
+						var stem_tip:=anchor+Vector2(roundf(sin(g.clock*1.8+seed_id)*h*.4),h*3)
+						g.pixel(stem_tip,Vector2(1,3),g.ui_color("green"))
+						g.pixel(stem_tip+Vector2(-2 if h%2 else 1,1),Vector2(2,2),g.ui_color("leaf"))
 			if r.id!=done or not j in r.seq: continue
 			var order:int=r.seq.find(j)
 			var color:Color=g.LIME if order<r.got else g.GOLD if order==r.got else g.CREAM
 			var center:=pos-Vector2(0,30)
 			if order==r.got:
 				for h in range(4): g.pixel(center+Vector2(h-4,-22+h+roundf(sin(g.clock*5)*2)),Vector2(9-2*h,1),g.GOLD)
-			if r.kind==BLOOM:
+			if r.kind==BLOOM or (r.kind==WEAVE and order%2==1):
 				for v in [Vector2.UP,Vector2.DOWN,Vector2.LEFT,Vector2.RIGHT]: g.ui_disk(center+v*8,4,color)
 			elif order==r.got:
 				g.pixel(pos-Vector2(half,1),Vector2(half*2,2),color)
@@ -239,13 +312,25 @@ func draw(g):
 			g.line_label("+" if order<r.got else str(order+1),center+Vector2(0,4),10,color,1)
 		if r.id==done and absf(r.end-g.player.x)<900:
 			g.grove.barrier(g,g.screen_pos(Vector2(r.end-70,0)).x,1.0)
+			if r.kind==GUARD:
+				var seal:Vector2=g.screen_pos(Vector2(r.end-70,330))
+				g.ui_disk(seal,13,g.INK)
+				g.ui_icon("venom",seal,1,g.UI_POISON_PINK)
+				for i in range(5): g.ui_disk(seal+Vector2(i*6-12,17),2,g.UI_POISON_PINK if i<g.venom else g.INK)
+	if opening>0 and absf(opened_at-g.player.x)<900:
+		g.grove.barrier(g,g.screen_pos(Vector2(opened_at,0)).x,opening/.32)
 	if ring>0: g.fx_ring(g.screen_pos(mark),6+(1-ring/.35)*18,g.GOLD,ring/.35)
 
 func hud(g):
 	if g.arena_active or g.grove.active or g.grove.travel!="" or g.grove.returned>0: return
 	var r:=current()
 	if not r.is_empty() and g.player.x>=r.left-100 and g.player.x<r.end:
-		var task:String=["Capture insetos","Pouse na ordem","Língua nas flores","Siga os brotos"][r.kind]
+		if r.kind==GUARD:
+			g.panel(Rect2(86,37,308,21))
+			var hint:="Encoste na raiz com veneno  >>" if g.poisonous() else "Cace para romper a raiz  %d/5  >>"%g.venom
+			g.line_label(hint,Vector2(240,51),10,g.CREAM,1)
+			return
+		var task:String=["Capture insetos","Pouse na ordem","Língua nas flores","Siga os brotos","", "Use a língua" if needs_lick(r) else "Pouse na base"][r.kind]
 		var dx:float=0
 		if r.kind!=HUNT: dx=r.targets[r.got].x-g.player.x
 		else:

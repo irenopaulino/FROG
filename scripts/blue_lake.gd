@@ -70,6 +70,12 @@ var tongue := 0.0
 var tongue_angle := 0.0
 var tongue_tip := Vector2.ZERO
 var tongue_hit := false
+var caught_at:=Vector2.ZERO
+var reel:=0.0
+var ripple:=0.0
+var splash_at:=Vector2.ZERO
+var air_ring:=0.0
+var jump_at:=Vector2.ZERO
 var invuln := 0.0
 var knock := 0.0
 var land := 0.0
@@ -319,6 +325,9 @@ var grove = preload("res://scripts/groves.gd").new()
 
 func load_stage(index: int, only_boss := false):
 	stage = clampi(index,0,4)
+	reel=0
+	ripple=0
+	air_ring=0
 	grove = preload("res://scripts/groves.gd").new()
 	effect = ""
 	data = campaign[stage]
@@ -465,6 +474,10 @@ func process_game(dt: float):
 		elif arena_active: trail.combat+=dt
 		elif grove.active: trail.inside+=dt
 		else: trail.outside+=dt
+	trail.tick(dt)
+	reel=maxf(0,reel-dt)
+	ripple=maxf(0,ripple-dt)
+	air_ring=maxf(0,air_ring-dt)
 	trail.pulse=maxf(0,trail.pulse-dt)
 	trail.ring=maxf(0,trail.ring-dt)
 	if grove.travel!="":
@@ -520,16 +533,19 @@ func process_game(dt: float):
 	cooldown = maxf(0,cooldown-dt)
 	var a := axis() if not locked() else 0.0
 	if a != 0 and tongue<=0: face = int(sign(a))
-	if jump_request and not locked() and (grounded or jumps<2 or swimming): jump_buffer = .09
+	if jump_request and not locked() and (grounded or jumps<2 or swimming): jump_buffer = .10
 	jump_request = false
 	jump_buffer = maxf(0,jump_buffer-dt)
 	if grounded:
-		coyote = .11
+		coyote = .09
 		jumps = 0
 	else: coyote = maxf(0,coyote-dt)
 	var pond := Rect2() if grove.active else water_at(player)
 	var swim := pond.size != Vector2.ZERO
 	if swim != swimming:
+		if stage==0:
+			ripple=.52
+			splash_at=Vector2(player.x,pond.position.y if swim else splash_at.y)
 		burst(player,16,BLUE,130)
 		sfx("splash")
 	swimming = swim
@@ -547,6 +563,9 @@ func process_game(dt: float):
 		if knock<=0: velocity.x = grove.motion(self,a,dt) if grove.active else a*350
 	if knock<=0 and jump_buffer>0 and (grounded or coyote>0 or jumps<2 or swim):
 		var second := not grounded and coyote<=0 and not swim and jumps>=1
+		if second and stage==0:
+			jump_at=player+Vector2(0,15)
+			air_ring=.2
 		velocity.y = -635 if second else -680
 		grounded=false
 		land = 0
@@ -850,7 +869,8 @@ func move_frog(dt: float):
 	if grounded and not was and vy>90:
 		land=.047
 		pose=.047
-		stretch=Vector2(1.46,.60)
+		stretch=Vector2.ONE.lerp(Vector2(1.46,.60),clampf(vy/660,.25,1))
+		if stage==0 and trail.pad_index>0: burst(player+Vector2(0,14),5,ui_color("leaf"),115)
 		burst(player+Vector2(0,16),8,CREAM,minf(vy*.32,170))
 		shake=maxf(shake,clampf(vy/190,.8,3.1))
 	check_crossings(was)
@@ -872,7 +892,10 @@ func update_food(dt: float):
 	for b in flies:
 		if not b.arena and absf(b.base.x-player.x)>1300: continue
 		if not b.alive:
-			if b.arena:
+			if b.has("refill"):
+				b.respawn-=dt
+				b.alive=b.respawn<=0 and b.run==trail.done
+			elif b.arena:
 				b.respawn-=dt
 				if b.respawn<=0:
 					var occupied := []
@@ -929,7 +952,9 @@ func update_tongue(dt: float):
 	for b in flies:
 		if b.alive and Geometry2D.get_closest_point_to_segment(b.pos,origin,tongue_tip).distance_to(b.pos)<17:
 			b.alive=false
-			if b.arena:
+			if b.has("refill"):
+				b.respawn=1.15
+			elif b.arena:
 				arena_score+=1
 				b.respawn=RESPAWN[stage]
 			else:
@@ -941,7 +966,10 @@ func update_tongue(dt: float):
 				transform_time=.65
 				start_fx("venom",player)
 			tongue_hit=true
-			burst(b.pos,14,GOLD,170)
+			if stage==0:
+				caught_at=b.pos
+				reel=.12
+			burst(b.pos,9,GOLD,145)
 			shake=maxf(shake,2.4 if venom!=before and venom in [5,10] else .65)
 			freeze=.025
 			sfx("eat")
@@ -1683,6 +1711,11 @@ func draw_landscape():
 				var w:=6+maxf(0,82-y)*.05
 				pixel(Vector2(xx-w,y),Vector2(2*w,1),Color("#496273"))
 				pixel(Vector2(xx-w+1,y),Vector2(3,1),Color("#819097"))
+	if stage==0 and not grove.active and not arena_active:
+		var distance:=arena_start-player.x
+		if distance<1500 and distance>420:
+			var u:=clampf((1500-distance)/1080,0,1)
+			center_stamp(art,data.art,"enemy_eagle_%d"%(int(clock*9)%6),Vector2(550-620*u,97-24*sin(PI*u)),Vector2.ONE,false,Color(.18,.14,.24,.55))
 	if grove.active:
 		grove.draw(self)
 	else:
@@ -1728,11 +1761,24 @@ func draw_landscape():
 					line_label("!",p-Vector2(0,19),13,GOLD,1,true)
 				center_stamp(art,data.art,"enemy_%s_%d"%[e.kind,int(clock*12)%6],p,Vector2.ONE,e.dir<0)
 		else: draw_boss()
+	if stage==0 and not grove.active:
+		if ripple>0:
+			for side in [-1,1]:
+				var w:=1-ripple/.52
+				var at:=screen_pos(splash_at)+Vector2(side*(7+26*w),1)
+				pixel(at-Vector2(6,0),Vector2(12,1),Color(CREAM,ripple/.52))
+				pixel(at-Vector2(3,-2),Vector2(6,1),Color(BLUE,ripple/.52))
+		if air_ring>0: fx_ring(screen_pos(jump_at),5+(.2-air_ring)*82,LIME,air_ring*4)
+		if grounded and not swimming:
+			pixel(screen_pos(player)+Vector2(-9,8+trail.bend()),Vector2(18,2),Color(INK,.48))
 	for p in particles:
 		pixel(screen_pos(p.pos),Vector2(2 if p.t>.25 else 1,1),p.col)
 	if tongue>0:
 		var a:=screen_pos(player+Vector2(face*18,-2))
 		var b:=screen_pos(tongue_tip)
+		if reel>0:
+			b=a.lerp(screen_pos(caught_at),pow(reel/.12,1.6))
+			center_stamp(art,data.art,"bug0",b)
 		draw_line(a,b,Color("#983c6c"),3)
 		draw_line(a-Vector2(0,1),b-Vector2(0,1),PINK,1)
 	if invuln<=0 or poisonous() or int(clock*15)%2==0 or mode!="game":
@@ -1741,12 +1787,19 @@ func draw_landscape():
 		var p:=screen_pos(player)
 		if grounded and absf(velocity.x)>30 and not swimming and not grove.active:
 			p.y-=roundf(4*absf(sin(clock*12)))
+		if stage==0 and not grove.active and grounded:
+			p.y+=trail.bend()
+			if absf(velocity.x)<1 and tongue<=0 and not locked():
+				p.y-=roundf(.5+.49*sin(clock*3))
 		p.y+=grove.offset()
 		if grove.travel=="enter": p.x+=roundf((grove.entrance()-player.x)*.5*minf(1,grove.travel_time/(.35*grove.pace())))
 		if effect in ["victory","final","checkpoint"]:
 			var hop:=absf(sin(effect_t*PI*2))*12
 			center_stamp(art,data.art,"frog1" if hop>3 else "frog0",p-Vector2(0,hop),Vector2.ONE,face<0)
 		else: center_stamp(art,data.art,name,p,stretch,face<0,Color("70dfff") if venom==10 else Color.WHITE)
+		if stage==0 and pose_index==0 and not poisonous() and not locked() and absf(velocity.x)<1 and fmod(clock,3.7)>3.59:
+			pixel(p+Vector2(2 if face>0 else -5,-6),Vector2(3,3),Color("a9bb51"))
+			pixel(p+Vector2(2 if face>0 else -5,-5),Vector2(3,1),INK)
 		draw_local_venom(p,pose_index)
 	if stage==4:
 		for n in range(105):
@@ -2464,30 +2517,71 @@ func qa_trail(t:int):
 	qa_axis=1.0
 	var dest:=Vector2(INF,400)
 	if not r.is_empty() and player.x>=r.left-100:
-		if r.kind==trail.HUNT:
+		if r.kind==trail.GUARD and not poisonous():
+			for b in r.food:
+				if b.alive and b.pos.x>=player.x-360 and b.pos.distance_to(player)<dest.distance_to(player): dest=b.pos
+			if dest.x==INF: dest=Vector2(r.end-185,390)
+		elif r.kind==trail.HUNT:
 			for b in r.food:
 				if b.alive and b.pos.distance_to(player)<dest.distance_to(player): dest=b.pos
 		else:
 			dest=r.targets[r.got]
-		if r.kind in [trail.STEP,trail.RIDGE]: dest.y+=43
+		if r.kind in [trail.STEP,trail.RIDGE,trail.WEAVE] and not trail.needs_lick(r): dest.y+=43
 	if dest.x!=INF:
 		# Climb via an intermediate branch when the target is above double-jump height.
 		if grounded: qa_via=Vector2.INF
-		if grounded and player.y-dest.y>218 and absf(player.x-dest.x)<365 and r.kind in [trail.RIDGE,trail.STEP]:
+		if grounded and player.y-dest.y>218 and absf(player.x-dest.x)<365 and r.kind in [trail.RIDGE,trail.STEP,trail.WEAVE]:
 			for p in r.pads:
 				if p.y<=365 and p.y>265 and absf(p.x-player.x)<385 and absf(p.x-dest.x)<365 and absf(p.x-dest.x)>10:
 					qa_via=Vector2(p.x,p.y-17)
 					break
 		if qa_via!=Vector2.INF: dest=qa_via
 		qa_axis=signf(dest.x-player.x) if absf(dest.x-player.x)>3 else 0.0
-		if r.kind in [trail.HUNT,trail.BLOOM] and player.distance_to(dest)<143 and cooldown<=0: lick_request=true
+		if (r.kind in [trail.HUNT,trail.GUARD] or trail.needs_lick(r)) and player.distance_to(dest)<143 and cooldown<=0: lick_request=true
 		if grounded and (absf(dest.x-player.x)>8 or player.y>dest.y+36): jump_request=true
 		elif jumps==1 and velocity.y> -40 and velocity.y<30: jump_request=true
 	else:
 		if t%42==0 or (swimming and t%25==0): jump_request=true
 		if cooldown<=0: lick_request=true
 
+func test_woods():
+	load_stage(0)
+	effect=""
+	qa_traversal=true
+	qa_axis=0
+	var tap:=InputEventScreenTouch.new()
+	tap.index=3
+	tap.position=Vector2(440,228)
+	for n in range(1000):
+		player=Vector2(105,401)
+		velocity=Vector2.ZERO
+		grounded=true
+		jumps=0
+		tap.pressed=true
+		_input(tap)
+		_input(tap)
+		process_game(1.0/120)
+		assert(jumps==1)
+		tap.pressed=false
+		_input(tap)
+		process_game(1.0/120)
+		assert(jumps==1 and not jump_request)
+	qa_traversal=false
+	for charge in [0,4,5,7,10]:
+		trail.done=6
+		var r:Dictionary=trail.current()
+		r.got=0
+		venom=charge
+		player=Vector2(r.end-111,385)
+		grounded=true
+		trail.constrain(self,r.end-114)
+		assert(trail.done==(7 if charge>=5 else 6))
+		assert(venom==(charge-5 if charge>=5 else charge))
+		if charge<5: assert(player.x==r.end-112)
+	print("PASS 1000 touch inputs, locked exit, 5/7/10 venom consumption")
+
 func run_qa():
+	test_woods()
 	test_sequence_recovery()
 	test_jump_input()
 	test_grove_recovery()

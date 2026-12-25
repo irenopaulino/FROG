@@ -67,6 +67,9 @@ func ready(g) -> bool:
 	return gate<3 and not active and not g.arena_active and travel=="" and g.grounded and not g.swimming and g.hp>0 and g.knock<=0 and absf(g.player.x-entrance())<=62
 
 func block_path(g,prior:float):
+	if returned>1.6 and gate>0 and g.player.x>saved.x+34:
+		g.player.x=saved.x+34
+		g.velocity.x=0
 	if active or gate>=3 or g.arena_active: return
 	var edge:=entrance()+34
 	if prior<=edge and g.player.x>edge:
